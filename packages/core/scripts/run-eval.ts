@@ -18,7 +18,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { loadConfig, type CoreConfig } from '../src/config.js';
+import { loadConfig, loadDotenv, type CoreConfig } from '../src/config.js';
 import { createProvider } from '../src/llm/index.js';
 import { RunLog, type RunRecord } from '../src/metrics.js';
 import { ViteArtifactBuilder } from '../src/pipeline/builder.js';
@@ -53,6 +53,7 @@ function parseArgs(argv: string[]) {
 }
 
 async function main() {
+  loadDotenv();
   const args = parseArgs(process.argv.slice(2));
   const base = loadConfig({ ...process.env, ...(args.provider ? { LLM_PROVIDER: args.provider } : {}) });
 

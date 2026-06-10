@@ -1,5 +1,14 @@
 import path from 'node:path';
 
+/** Load the repo-root .env into process.env (no-op when absent). Call from entry points. */
+export function loadDotenv(): void {
+  try {
+    process.loadEnvFile(path.resolve(import.meta.dirname, '../../../.env'));
+  } catch {
+    // no .env — fine, mock provider covers key-less runs
+  }
+}
+
 export type ProviderName = 'anthropic' | 'openrouter' | 'mock';
 
 export interface CoreConfig {

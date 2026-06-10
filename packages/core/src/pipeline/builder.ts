@@ -91,13 +91,10 @@ export class ViteArtifactBuilder implements ArtifactBuilder {
     if (!sanitized['src/App.tsx']) {
       throw new Error('Artifact source must include src/App.tsx with a default-exported App component');
     }
-    // index.css belongs to the model (custom styles) but must keep Tailwind wired up.
-    const css = sanitized['src/index.css'];
-    sanitized['src/index.css'] = css
-      ? css.includes(TAILWIND_IMPORT)
-        ? css
-        : `${TAILWIND_IMPORT}\n${css}`
-      : TAILWIND_IMPORT + '\n';
+    // index.css belongs to the model (custom styles) but must keep Tailwind wired
+    // up, and @import rules must precede all other rules (models routinely put
+    // Google Fonts imports mid-file) — hoist them, Tailwind first.
+    sanitized['src/index.css'] = normalizeIndexCss(sanitized['src/index.css']);
 
     for (const [rel, content] of Object.entries({ ...sanitized, ...TEMPLATE })) {
       const file = path.join(dir, rel);
@@ -105,6 +102,20 @@ export class ViteArtifactBuilder implements ArtifactBuilder {
       await fs.writeFile(file, content, 'utf8');
     }
   }
+}
+
+/** Hoist @import rules to the top (CSS requirement), with Tailwind's first. */
+export function normalizeIndexCss(css: string | undefined): string {
+  // Quoted segments may contain semicolons (Google Fonts: wght@0,400;0,700),
+  // so the spec part must be matched wholesale, not up to the first ';'.
+  const importRe = /@import\s+(?:url\(\s*(?:"[^"]*"|'[^']*'|[^)"']*)\s*\)|"[^"]*"|'[^']*')[^;{]*;/g;
+  const imports: string[] = [];
+  const body = (css ?? '').replace(importRe, (match) => {
+    imports.push(match);
+    return '';
+  });
+  const others = imports.filter((i) => !i.includes('"tailwindcss"') && !i.includes("'tailwindcss'"));
+  return `${[TAILWIND_IMPORT, ...others].join('\n')}\n${body.trimStart()}`;
 }
 
 function formatBuildError(err: unknown): string {

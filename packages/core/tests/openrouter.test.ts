@@ -77,6 +77,30 @@ describe('OpenRouterProvider', () => {
     expect(verdict.usage).toEqual({ inputTokens: 100, outputTokens: 50 });
   });
 
+  it('retries transient 429s with backoff before succeeding', async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => {
+      calls++;
+      if (calls === 1) {
+        return new Response('{"error":"rate-limited upstream"}', { status: 429, headers: { 'retry-after': '1' } });
+      }
+      return new Response(
+        JSON.stringify({ choices: [{ message: { content: 'T\n```tsx src/App.tsx\nexport default function App(){return null;}\n```' } }] }),
+        { status: 200 },
+      );
+    });
+    const provider = new OpenRouterProvider({
+      apiKey: 'k',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      generatorModel: 'm',
+      criticModel: 'm',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const result = await provider.generateHtml({ brief: 'x', history: [], designSystem: null });
+    expect(calls).toBe(2);
+    expect(result.files['src/App.tsx']).toContain('App');
+  });
+
   it('surfaces API errors with model context', async () => {
     const fetchImpl = vi.fn(async () => new Response('{"error":"No endpoints found"}', { status: 404 }));
     const provider = new OpenRouterProvider({

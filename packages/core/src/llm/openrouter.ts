@@ -41,17 +41,27 @@ export class OpenRouterProvider implements LlmProvider {
   }
 
   private async chat(model: string, messages: ChatMessage[], maxTokens: number): Promise<{ text: string; usage?: TokenUsage }> {
-    const res = await this.fetchImpl(`${this.opts.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${this.opts.apiKey}`,
-        'Content-Type': 'application/json',
-        // OpenRouter attribution headers (ignored by other gateways).
-        'HTTP-Referer': 'https://github.com/open-design',
-        'X-Title': 'Open Design',
-      },
-      body: JSON.stringify({ model, messages, max_tokens: maxTokens }),
-    });
+    // Catalog models get rate-limited upstream routinely (429) — retry with backoff.
+    const delaysMs = [2_000, 8_000, 20_000];
+    let res: Response;
+    for (let attempt = 0; ; attempt++) {
+      res = await this.fetchImpl(`${this.opts.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.opts.apiKey}`,
+          'Content-Type': 'application/json',
+          // OpenRouter attribution headers (ignored by other gateways).
+          'HTTP-Referer': 'https://github.com/open-design',
+          'X-Title': 'Open Design',
+        },
+        body: JSON.stringify({ model, messages, max_tokens: maxTokens }),
+      });
+      const retryable = res.status === 429 || res.status >= 500;
+      if (res.ok || !retryable || attempt >= delaysMs.length) break;
+      const retryAfter = Number(res.headers.get('retry-after'));
+      const delay = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : delaysMs[attempt];
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
     if (!res.ok) {
       const body = await res.text().catch(() => '');
       throw new Error(`OpenRouter request failed (${res.status}) for model ${model}: ${body.slice(0, 500)}`);

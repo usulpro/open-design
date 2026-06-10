@@ -1,7 +1,7 @@
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import path from 'node:path';
-import { loadConfig } from './config.js';
+import { loadConfig, loadDotenv } from './config.js';
 import { createProvider } from './llm/index.js';
 import { RunLog } from './metrics.js';
 import { ViteArtifactBuilder } from './pipeline/builder.js';
@@ -9,6 +9,7 @@ import { Renderer } from './pipeline/renderer.js';
 import { createApp } from './server.js';
 import { ProjectStore } from './storage.js';
 
+loadDotenv();
 const config = loadConfig();
 const store = new ProjectStore(config.dataDir);
 const provider = createProvider(config);
