@@ -19,7 +19,7 @@ export interface Artifact {
   projectId: string;
   /** Monotonically increasing revision within the project. */
   revision: number;
-  /** Self-contained HTML (inline CSS/JS, CDN runtime). Rendered in a sandboxed iframe. */
+  /** Self-contained HTML hosting a Preact+HTM micro-app (ADR-001). Rendered in a sandboxed iframe. */
   html: string;
   /** Short title Claude gave this revision. */
   title: string;

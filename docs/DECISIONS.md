@@ -2,13 +2,23 @@
 
 Claude Design is closed-source. Where its internals are not public, we made explicit decisions, informed by the research in [docs/research/](research/). Format: context → decision → consequences.
 
-## ADR-001: Artifact format = one self-contained HTML file
+## ADR-001: Artifact format = one self-contained HTML file hosting a Preact app
 
-**Context.** Claude Design renders live HTML on its canvas and exports "standalone HTML". The leaked prompt shows the agent writing plain HTML/CSS/JS files. v0's experience shows constraining output format is the biggest quality lever.
+**Context.** Claude Design renders live HTML on its canvas and exports "standalone HTML". v0's experience shows constraining output format is the biggest quality lever. Product decision (2026-06-11): artifacts must be React-shaped — components, props, minimal state — not plain HTML, while staying static-friendly and build-free.
 
-**Decision.** Every artifact revision is exactly one self-contained HTML document. Allowed runtime: inline CSS/JS, Tailwind Play CDN (`@tailwindcss/browser@4`), esm.sh import maps (React 19 etc.), Google Fonts. No build step, no multi-file artifacts in MVP.
+**Decision.** Every artifact revision is exactly one self-contained HTML document whose UI is a **Preact + HTM micro-app**: an import map pointing `preact`/`htm` at esm.sh, components receiving props, `useState`/`useEffect` for interactivity. Preact is the most minimalist React-compatible framework in existence (~4 KB, React API via hooks); HTM gives JSX-like templates with **no transpiler and no build step**, so the single-file constraint holds. Also allowed: inline CSS, Tailwind Play CDN (`@tailwindcss/browser@4`), Google Fonts. Static content may stay as plain markup inside the document — the app shell and interactive regions are Preact components.
 
-**Consequences.** Preview is a trivial `srcdoc` iframe; export-as-HTML is free; rendering for screenshots needs no bundler. Multi-file React projects (web-artifacts-builder "real-build tier") deferred to post-MVP.
+Rejected alternatives: real React + babel-standalone (~2 MB runtime transpiler per artifact — unjustifiable for static-leaning output); Vite/Next/Astro builds per artifact (kills srcdoc preview, adds infra for no MVP value).
+
+**Consequences.** Preview is a trivial `srcdoc` iframe; export-as-HTML is free; rendering for screenshots needs no bundler; component code maps 1:1 to React if a "real-build tier" export is added later. Exception: the **mock provider's templates stay plain static HTML** (no esm.sh imports) so the test loops render offline — the mock proves plumbing, not the artifact contract.
+
+## ADR-009: Export scope = standalone HTML + PDF only
+
+**Context.** Claude Design exports to Canva, PDF, PPTX, ZIP and standalone HTML. Product decision (2026-06-11): PPTX, Canva and everything presentation/PowerPoint-related is excluded from this project.
+
+**Decision.** Supported export formats are exactly two: **standalone HTML** (free — artifacts already are that, MVP) and **PDF** via headless Chromium print (`page.pdf()` on the existing Playwright renderer, post-MVP). No PPTX, no Canva, no deck/slide use cases in prompts, skills, or UI.
+
+**Consequences.** No document-format dependencies; the renderer is the single export engine. "Pitch decks / presentations" disappears from the product's use-case list — Open Design targets prototypes, wireframes, explorations, one-pagers and marketing pages.
 
 ## ADR-002: Two-tier QA loop — cheap console pass + silent verifier
 

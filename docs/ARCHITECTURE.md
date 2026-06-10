@@ -19,7 +19,7 @@ Claude Design, distilled:
 | Expensive outer QA loop | `fork_verifier_agent`: background subagent screenshots + vision analysis, silent on pass | ✅ verifier pass: screenshot → axe-core → vision critique → iterate (5–15 iterations per Anthropic's harness blog; MVP defaults to 3) |
 | Design system per team | Reads codebase/design files → persistent token manifest injected into every prompt (cf. Stitch's `design.md`) | ✅ per-project `design-system.json`, editable; extraction from references post-MVP |
 | Iteration: chat / inline comments / direct edits / tweak sliders | Comments = element-targeted prompts; edits = background regeneration; sliders = artifact parameterized via CSS variables | MVP: chat iteration. Post-MVP: element comments, sliders |
-| Export: standalone HTML, ZIP, PDF, PPTX, Canva; handoff bundle to Claude Code | Artifacts are already standalone HTML | MVP: standalone HTML download. Post-MVP: ZIP/PDF, handoff bundle |
+| Export: standalone HTML, ZIP, PDF, PPTX, Canva; handoff bundle to Claude Code | Artifacts are already standalone HTML | MVP: standalone HTML. Post-MVP: PDF via Chromium print. **PPTX/Canva/presentations excluded by decision (ADR-009)** |
 | Anti-slop design quality | `frontend-design` skill rules embedded in system prompt | ✅ same rules in `packages/core/src/prompts/` |
 
 ## 2. System overview
@@ -58,7 +58,7 @@ Two packages plus shared types:
 - **Routes** (router-based project separation, no auth):
   - `/` — project list, create/delete project.
   - `/p/:projectId` — workspace: ChatPanel (left) + CanvasPanel (right).
-- **CanvasPanel** renders the current artifact in `<iframe sandbox="allow-scripts" srcdoc={html}>` — the Claude-artifacts zero-build tier. Artifacts are fully self-contained HTML (inline CSS/JS; Tailwind Play CDN and esm.sh import maps allowed), so preview needs no build step.
+- **CanvasPanel** renders the current artifact in `<iframe sandbox="allow-scripts" srcdoc={html}>` — the Claude-artifacts zero-build tier. Artifacts are fully self-contained HTML hosting a **Preact + HTM micro-app** (ADR-001: components, props, hooks via esm.sh import map — React-shaped but build-free), so preview needs no build step.
 - **Generation UX**: POST `/api/projects/:id/generate` is consumed as an SSE stream. The UI shows pipeline status ("generating…", "rendering…", "critiquing… score 6/10, 3 issues"), live-updates the canvas as soon as HTML is available (progressive refinement, like Claude Design's collapsible tool steps), and appends the final assistant message.
 - **Revisions**: every generation produces a new artifact revision; the workspace has a revision switcher (Claude Design keeps v2/v3 file copies).
 - Dev server proxies `/api` → core (`localhost:8787`).
@@ -84,7 +84,7 @@ In production (`NODE_ENV=production`) core also serves `apps/web/dist` with an S
 ### Generation pipeline (the Claude Design harness, reproduced)
 
 1. **Context assembly** — system prompt (`prompts/system.md`: role, output contract, anti-slop rules from Anthropic's `frontend-design` skill) + the project's `design-system.json` rendered as a DESIGN.md-style manifest + chat history + current artifact HTML when iterating.
-2. **Generate** — the LLM streams one **self-contained HTML file**. Constraining output to a single opinionated format is the v0-proven quality lever; targeted edits of the previous artifact, not regeneration, when iterating.
+2. **Generate** — the LLM streams one **self-contained HTML file hosting a Preact (htm) app** (ADR-001). Constraining output to a single opinionated format is the v0-proven quality lever; targeted edits of the previous artifact, not regeneration, when iterating.
 3. **Inner loop (clone of `done`)** — render the HTML in headless Chromium (Playwright Node API — cheaper and more deterministic than MCP for a fixed pipeline), collect `console.error` + `pageerror`. If errors: feed them back to the generator and re-render. Max `INNER_LOOP_MAX` rounds (default 2).
 4. **Verifier (clone of `fork_verifier_agent`)** — screenshot at desktop (1440×900) and mobile (375×812) viewports, run axe-core (deterministic findings the vision model shouldn't guess at), then ask the vision model to critique the screenshot against a rubric (visual hierarchy, typography, spacing, color, slop-cluster detection; JSON verdict `{score, accept, issues[]}`). If not accepted and `VERIFIER_MAX_ITERATIONS` (default 3) not reached: feed issues to the generator and repeat from step 3. *Silent on pass* — an accepted design ends the loop immediately.
 5. **Persist & stream** — artifact revision + iteration records (screenshots, critiques, durations) written to disk; every step emitted as an SSE `GenerateEvent` so the UI can show live progress.
@@ -133,5 +133,5 @@ Recorded in [docs/DECISIONS.md](DECISIONS.md): single-file HTML artifact format,
 1. **Element-level inline comments** — postMessage bridge from the canvas iframe reporting the clicked element's CSS selector; comment becomes an element-targeted prompt.
 2. **Tweak sliders** — a "make tweakable" pass that parameterizes the artifact via CSS variables and emits a slider schema.
 3. **Design-system extraction** — upload CSS/screenshots/repo URL → extraction prompt builds `design-system.json` (the headline Claude Design feature).
-4. **Export** — ZIP/PDF (headless Chrome print), PPTX; **handoff bundle** (artifact + design system + build notes) for Claude Code.
+4. **Export** — PDF via headless Chromium print (`page.pdf()` on the existing renderer); **handoff bundle** (artifact + design system + build notes) for Claude Code. PPTX/Canva/presentation formats are out of scope (ADR-009).
 5. **Clarifying-question "quiz"** before first generation; **direct canvas edits** with background regeneration.
