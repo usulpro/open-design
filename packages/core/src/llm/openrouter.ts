@@ -1,4 +1,4 @@
-import { buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
+import { buildBuildErrorFollowup, buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
 import { buildCritiqueJsonPrompt } from '../prompts/critique.js';
 import type { CritiqueInput, CritiqueResult, GenerationContext, GenerationResult, LlmProvider, TokenUsage } from './types.js';
 import { buildGenerationTurns, parseGenerationResponse } from './types.js';
@@ -71,6 +71,7 @@ export class OpenRouterProvider implements LlmProvider {
     const messages: ChatMessage[] = [
       { role: 'system', content: buildSystemPrompt(ctx.designSystem) },
       ...buildGenerationTurns(ctx, {
+        buildErrors: buildBuildErrorFollowup,
         consoleErrors: buildConsoleErrorFollowup,
         critiqueIssues: buildCritiqueFollowup,
       }),

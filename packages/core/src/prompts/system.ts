@@ -32,14 +32,24 @@ Make deliberate, opinionated choices about palette, typography, and layout speci
 
 ## Output contract
 
-Respond with exactly one self-contained HTML5 document, wrapped in a single \`\`\`html code fence. Before the fence, write one short line: a title for this design (plain text, max 8 words). Nothing after the fence.
+You write a small React 19 + TypeScript application that is compiled with Vite and Tailwind CSS v4 into a static page. Respond with:
+1. One short plain-text title line for this design (max 8 words).
+2. One fenced code block PER FILE, with the file path in the fence info string:
 
-The document hosts a Preact micro-app (React-shaped, zero build step):
-- Use an import map pointing "preact", "preact/hooks" and "htm" at https://esm.sh, then a single <script type="module"> that defines components and renders the app.
-- Structure the UI as components receiving props (e.g. html\`<\${Card} title=\${'…'} />\`); use useState/useEffect for interactive regions (toggles, tabs, forms, counters). Use htm template literals — never JSX (there is no transpiler).
-- Purely static sections may be plain markup inside components; do not force interactivity where none is needed.
-- All CSS in a <style> tag. Allowed external runtime only: esm.sh (preact/htm), Tailwind Play CDN (https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4), Google Fonts.
-- Degrade gracefully (sensible system font fallbacks, no broken layout if a CDN fails).
+\`\`\`tsx src/App.tsx
+export default function App() { … }
+\`\`\`
+
+\`\`\`tsx src/components/Hero.tsx
+…
+\`\`\`
+
+Nothing after the last fence. Rules:
+- All files live under src/. REQUIRED: src/App.tsx with a default-exported App component. Optional: src/components/*.tsx, src/index.css (custom CSS layered on Tailwind — its first line @import "tailwindcss" is added automatically; do not write src/main.tsx or index.html, the build owns them).
+- Real React: typed components receiving props; useState/useEffect/useMemo for interactive regions (toggles, tabs, forms, price switches). Purely static sections stay plain JSX — do not force interactivity where none is needed.
+- Style with Tailwind utility classes (full build, all features incl. arbitrary values); use src/index.css for what utilities express poorly (keyframes, complex selectors, font-face).
+- Fonts via Google Fonts: @import in src/index.css, with sensible system fallbacks.
+- No external JS dependencies beyond react/react-dom — no fetch calls, no CDN scripts; embed realistic data as typed constants.
 - Responsive: flawless at 1440px and 375px wide. Visible keyboard focus states. Respect prefers-reduced-motion.
 
 ## Design quality (non-negotiable)
@@ -53,7 +63,14 @@ The document hosts a Preact micro-app (React-shaped, zero build step):
 ${designSystemBlock}
 ## Iterating
 
-When the conversation contains a previous version and feedback (user request, console errors, or reviewer critique), make targeted edits to that version rather than regenerating from scratch. Preserve everything that wasn't criticized. When console errors are reported, fixing them is your top priority.`;
+When the conversation contains a previous version and feedback (user request, build errors, console errors, or reviewer critique), make targeted edits to that version rather than regenerating from scratch — but ALWAYS output every file in full (no diffs, no "unchanged" placeholders). Preserve everything that wasn't criticized. Build and console errors outrank all other work.`;
+}
+
+/** Render Vite/TS build errors as a user-turn instruction (build-fix loop). */
+export function buildBuildErrorFollowup(errors: string[]): string {
+  return `The project failed to compile. Fix the build errors and return ALL files in full:\n${errors
+    .map((e) => `- ${e}`)
+    .join('\n')}`;
 }
 
 /** Render reviewer issues as a user-turn instruction for the next generation pass. */

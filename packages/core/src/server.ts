@@ -5,6 +5,7 @@ import type { DesignSystem, GenerateRequest } from '@open-design/shared';
 import type { CoreConfig } from './config.js';
 import type { LlmProvider } from './llm/types.js';
 import type { RunLog } from './metrics.js';
+import type { ArtifactBuilder } from './pipeline/builder.js';
 import { runPipeline } from './pipeline/pipeline.js';
 import type { ArtifactRenderer } from './pipeline/renderer.js';
 import type { ProjectStore } from './storage.js';
@@ -13,11 +14,12 @@ export interface ServerDeps {
   config: CoreConfig;
   store: ProjectStore;
   provider: LlmProvider;
+  builder: ArtifactBuilder;
   renderer: ArtifactRenderer;
   runLog?: RunLog;
 }
 
-export function createApp({ config, store, provider, renderer, runLog }: ServerDeps) {
+export function createApp({ config, store, provider, builder, renderer, runLog }: ServerDeps) {
   const app = new Hono();
   app.use('/api/*', cors());
 
@@ -47,8 +49,8 @@ export function createApp({ config, store, provider, renderer, runLog }: ServerD
 
   app.get('/api/projects/:id/artifacts', async (c) => {
     const artifacts = await store.listArtifacts(c.req.param('id'));
-    // List endpoint omits HTML bodies to stay light; fetch one artifact for HTML.
-    return c.json(artifacts.map(({ html, ...meta }) => ({ ...meta, html: undefined })));
+    // List endpoint omits HTML/source bodies to stay light; fetch one artifact for those.
+    return c.json(artifacts.map(({ html, source, ...meta }) => ({ ...meta, html: undefined, source: undefined })));
   });
 
   app.get('/api/projects/:id/artifacts/:artifactId', async (c) => {
@@ -82,7 +84,7 @@ export function createApp({ config, store, provider, renderer, runLog }: ServerD
     if (!project) return c.json({ error: 'Not found' }, 404);
 
     return streamSSE(c, async (stream) => {
-      const events = runPipeline({ config, provider, renderer, store, runLog }, projectId, body.prompt);
+      const events = runPipeline({ config, provider, builder, renderer, store, runLog }, projectId, body.prompt);
       for await (const event of events) {
         await stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
       }

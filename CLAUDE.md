@@ -7,7 +7,7 @@ Local-first open-source clone of Anthropic's **Claude Design**: chat-driven desi
 ## Layout
 
 - `apps/web` — React 19 + Vite + Tailwind v4 SPA. Chat left, canvas right; artifacts render in `<iframe sandbox="allow-scripts" srcdoc>`. Dev server proxies `/api` → `localhost:8787`.
-- Generated artifacts are single-file HTML hosting a **Preact + HTM micro-app** (ADR-001); exports are standalone HTML + PDF only — PPTX/Canva/presentations are out of scope (ADR-009).
+- Generated artifacts are **React 19 + TS apps compiled by core** (Vite + Tailwind v4 + singlefile → one self-contained HTML; source stored alongside, ADR-001 v2); exports are standalone HTML + PDF only — PPTX/Canva/presentations are out of scope (ADR-009).
 - `packages/core` — Node 22 + Hono service: HTTP/SSE API, generation pipeline (generate → inner console-error loop → verifier loop with screenshots/axe/vision-critique), Playwright renderer, filesystem storage in `data/projects/<id>/`.
 - `packages/shared` — **type-only** package with the API contract. In `packages/core`, import it with `import type` ONLY (types are erased at build; the package has no runtime output).
 

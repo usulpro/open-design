@@ -4,42 +4,45 @@ import type { CritiqueInput, CritiqueResult, GenerationContext, GenerationResult
  * Deterministic, key-free provider (ADR-003). Powers tests and key-less local dev.
  *
  * Stateless behavior, driven purely by inputs:
- * - brief contains "broken"  → first pass returns HTML with a throwing script,
- *   exercising the inner console-error loop; the fix pass returns clean HTML.
- * - critique rejects HTML without the `data-verified` marker and accepts HTML with it;
- *   the fix pass (critiqueIssues present) adds the marker — exercising one full
- *   verifier iteration. Briefs containing "perfect" are accepted immediately
- *   because the first generation already carries the marker.
+ * - brief contains "unbuildable" → first pass has a TSX syntax error,
+ *   exercising the build-fix loop; the fix pass returns compiling source.
+ * - brief contains "broken"      → first pass throws at runtime,
+ *   exercising the console-error inner loop; the fix pass is clean.
+ * - critique rejects source without the `data-verified` marker and accepts it
+ *   with it; the critique-fix pass adds the marker — one full verifier
+ *   iteration. Briefs containing "perfect" carry the marker from the start.
  *
- * Templates reference no network resources, so rendering works offline.
+ * Output is real React/TSX that compiles with the project's Vite builder and
+ * references no network resources, so the loops work offline.
  */
 export class MockProvider implements LlmProvider {
   readonly name = 'mock';
   readonly models = { generator: 'mock', critic: 'mock' };
 
   async generateHtml(ctx: GenerationContext, onChunk?: (text: string) => void): Promise<GenerationResult> {
+    const fixingBuild = Boolean(ctx.buildErrors?.length);
     const fixingErrors = Boolean(ctx.consoleErrors?.length);
     const fixingCritique = Boolean(ctx.critiqueIssues?.length);
-    // Broken only on the very first pass — any fix round returns clean HTML.
-    const wantBroken = /broken/i.test(ctx.brief) && !fixingErrors && !fixingCritique;
+    const fixingAnything = fixingBuild || fixingErrors || fixingCritique;
+
+    const wantUnbuildable = /unbuildable/i.test(ctx.brief) && !fixingAnything;
+    const wantBroken = /broken/i.test(ctx.brief) && !fixingAnything && !wantUnbuildable;
     const verified = /perfect/i.test(ctx.brief) || fixingCritique;
 
-    const html = template({
+    const files = appTemplate({
       brief: ctx.brief,
+      unbuildable: wantUnbuildable,
       broken: wantBroken,
       verified,
       accent: ctx.designSystem?.colors?.accent ?? '#1f5f4a',
     });
     const title = `Mock design: ${ctx.brief.slice(0, 40)}`;
-    if (onChunk) {
-      // Simulate streaming in a few chunks.
-      const step = Math.ceil(html.length / 4);
-      for (let i = 0; i < html.length; i += step) onChunk(html.slice(i, i + step));
-    }
-    return { html, title };
+    if (onChunk) onChunk(files['src/App.tsx']);
+    return { files, title };
   }
 
   async critique(input: CritiqueInput): Promise<CritiqueResult> {
+    // The marker is a JSX attribute, so it survives into the built bundle.
     const accepted = input.html.includes('data-verified');
     return accepted
       ? { score: 9, accept: true, issues: [], summary: 'Mock verifier: accepted.' }
@@ -52,40 +55,65 @@ export class MockProvider implements LlmProvider {
   }
 }
 
-function template(opts: { brief: string; broken: boolean; verified: boolean; accent: string }): string {
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Mock design</title>
-<style>
-  :root { --accent: ${opts.accent}; }
-  body { margin: 0; font-family: Georgia, 'Times New Roman', serif; color: #1a1a18; background: #f7f6f2; }
-  header { padding: 4rem 2rem; border-bottom: 3px solid var(--accent); }
-  h1 { font-size: ${opts.verified ? '4rem' : '2.5rem'}; margin: 0 0 0.5rem; letter-spacing: -0.02em; text-wrap: pretty; }
-  p.lede { font-size: 1.25rem; max-width: 42ch; }
-  main { display: grid; gap: 1.5rem; padding: 2rem; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); }
-  .card { background: #fff; border: 1px solid #ddd8cc; padding: 1.5rem; }
-  button.primary { background: var(--accent); color: #fff; border: 0; padding: 0.75rem 1.5rem; font-size: 1rem; cursor: pointer; }
-  ${opts.verified ? 'button.primary:focus-visible { outline: 3px solid #1a1a18; outline-offset: 2px; }' : ''}
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
-</style>
-</head>
-<body${opts.verified ? ' data-verified="true"' : ''}>
-<header>
-  <h1>Open Design mock artifact</h1>
-  <p class="lede">Deterministic preview generated for: ${escapeHtml(opts.brief)}</p>
-</header>
-<main>
-  <section class="card"><h2>Section one</h2><p>Static placeholder content used by the test loop.</p></section>
-  <section class="card"><h2>Section two</h2><button class="primary" type="button">Save changes</button></section>
-</main>
-${opts.broken ? '<script>throw new Error("mock-intentional-error");</script>' : ''}
-</body>
-</html>`;
+function appTemplate(opts: {
+  brief: string;
+  unbuildable: boolean;
+  broken: boolean;
+  verified: boolean;
+  accent: string;
+}): Record<string, string> {
+  const brief = opts.brief.replace(/[\\`$]/g, '');
+  return {
+    'src/App.tsx': `import { useState } from 'react';
+import { Card } from './components/Card';
+${opts.broken ? `\nif (typeof window !== 'undefined') {\n  setTimeout(() => {\n    throw new Error('mock-intentional-error');\n  }, 0);\n}\n` : ''}
+const BRIEF = ${JSON.stringify(brief)};
+
+export default function App() {
+  const [saved, setSaved] = useState(false);${opts.unbuildable ? '\n  const oops = (;' : ''}
+  return (
+    <main${opts.verified ? ' data-verified="true"' : ''} className="min-h-screen bg-stone-100 font-serif text-stone-900">
+      <header className="border-b-4 px-8 py-16" style={{ borderColor: '${opts.accent}' }}>
+        <h1 className={opts_h1}>Open Design mock artifact</h1>
+        <p className="mt-2 max-w-prose text-lg">Deterministic preview generated for: {BRIEF}</p>
+      </header>
+      <section className="grid gap-6 p-8 md:grid-cols-2">
+        <Card title="Section one">
+          <p>Static placeholder content used by the test loop.</p>
+        </Card>
+        <Card title="Section two">
+          <button
+            type="button"
+            onClick={() => setSaved(true)}
+            className="px-6 py-3 font-semibold text-white${opts.verified ? ' focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900' : ''}"
+            style={{ background: '${opts.accent}' }}
+          >
+            {saved ? 'Saved' : 'Save changes'}
+          </button>
+        </Card>
+      </section>
+    </main>
+  );
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+const opts_h1 = '${opts.verified ? 'text-6xl' : 'text-4xl'} font-bold tracking-tight';
+`,
+    'src/components/Card.tsx': `import type { ReactNode } from 'react';
+
+export function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="border border-stone-300 bg-white p-6">
+      <h2 className="text-xl font-semibold">{title}</h2>
+      <div className="mt-3">{children}</div>
+    </section>
+  );
+}
+`,
+    'src/index.css': `@import "tailwindcss";
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+`,
+  };
 }

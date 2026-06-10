@@ -16,7 +16,9 @@ coverage/
 playwright-report/
 test-results/
 .artifacts/
+.artifact-builds/
 data/projects/
+data/runs.jsonl
 
 # editor / os
 .DS_Store

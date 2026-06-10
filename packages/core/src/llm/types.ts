@@ -7,8 +7,10 @@ export interface GenerationContext {
   /** Prior conversation (already includes the brief as the last user message). */
   history: ChatMessage[];
   designSystem: DesignSystem | null;
-  /** Latest artifact HTML when iterating on an existing design. */
-  previousHtml?: string;
+  /** Latest artifact React source when iterating on an existing design. */
+  previousSource?: Record<string, string>;
+  /** Vite/TS build errors — fixing them is the task. */
+  buildErrors?: string[];
   /** Console errors from the inner loop — fixing them is the task. */
   consoleErrors?: string[];
   /** Reviewer issues from the verifier — fixing them is the task. */
@@ -21,7 +23,8 @@ export interface TokenUsage {
 }
 
 export interface GenerationResult {
-  html: string;
+  /** React/TSX source files keyed by path under src/. */
+  files: Record<string, string>;
   title: string;
   usage?: TokenUsage;
 }
@@ -48,24 +51,30 @@ export interface LlmProvider {
 
 /**
  * Conversation turns for a generation pass, shared by all chat-shaped providers:
- * history, then the current artifact, then the highest-priority feedback
- * (console errors beat reviewer critique — broken beats ugly).
+ * history, then the current artifact source, then the highest-priority feedback
+ * (doesn't-build beats broken-at-runtime beats ugly).
  */
 export function buildGenerationTurns(
   ctx: GenerationContext,
-  followups: { consoleErrors: (errors: string[]) => string; critiqueIssues: (issues: string[]) => string },
+  followups: {
+    buildErrors: (errors: string[]) => string;
+    consoleErrors: (errors: string[]) => string;
+    critiqueIssues: (issues: string[]) => string;
+  },
 ): Array<{ role: 'user' | 'assistant'; content: string }> {
   const turns: Array<{ role: 'user' | 'assistant'; content: string }> = ctx.history.map((m) => ({
     role: m.role,
     content: m.content,
   }));
-  if (ctx.previousHtml) {
+  if (ctx.previousSource) {
     turns.push({
       role: 'assistant',
-      content: `Current version of the design:\n\`\`\`html\n${ctx.previousHtml}\n\`\`\``,
+      content: `Current version of the design:\n\n${formatSourceFiles(ctx.previousSource)}`,
     });
   }
-  if (ctx.consoleErrors?.length) {
+  if (ctx.buildErrors?.length) {
+    turns.push({ role: 'user', content: followups.buildErrors(ctx.buildErrors) });
+  } else if (ctx.consoleErrors?.length) {
     turns.push({ role: 'user', content: followups.consoleErrors(ctx.consoleErrors) });
   } else if (ctx.critiqueIssues?.length) {
     turns.push({ role: 'user', content: followups.critiqueIssues(ctx.critiqueIssues) });
@@ -73,12 +82,40 @@ export function buildGenerationTurns(
   return turns;
 }
 
-/** Extract the single ```html fenced document + preceding title line from a model response. */
+/**
+ * Extract React source files + preceding title line from a model response.
+ * Contract (prompts/system.ts): fenced blocks whose info string carries the
+ * path — ```tsx src/App.tsx … ``` — preceded by one plain title line.
+ * A single pathless block is tolerated and treated as src/App.tsx.
+ */
 export function parseGenerationResponse(raw: string): GenerationResult {
-  const fence = raw.match(/```html\s*\n([\s\S]*?)```/);
-  const html = fence ? fence[1].trim() : raw.includes('<!DOCTYPE') ? raw.slice(raw.indexOf('<!DOCTYPE')).trim() : '';
-  if (!html) throw new Error('Model response contained no HTML document');
-  const before = fence ? raw.slice(0, fence.index).trim() : '';
+  const files: Record<string, string> = {};
+  const fenceRe = /```([a-zA-Z]*)[ \t]*([^\n`]*)\n([\s\S]*?)```/g;
+  let first: RegExpExecArray | null = null;
+  for (let m = fenceRe.exec(raw); m; m = fenceRe.exec(raw)) {
+    first ??= m;
+    const pathInfo = m[2].trim();
+    const body = m[3].replace(/\s+$/, '') + '\n';
+    if (pathInfo) {
+      files[pathInfo] = body;
+    } else if (Object.keys(files).length === 0) {
+      files['src/App.tsx'] = body;
+    }
+  }
+  if (Object.keys(files).length === 0) {
+    throw new Error('Model response contained no fenced source files');
+  }
+  const before = raw.slice(0, first!.index).trim();
   const title = before.split('\n').filter(Boolean).at(-1)?.replace(/^#+\s*/, '').trim() || 'Untitled design';
-  return { html, title };
+  return { files, title };
+}
+
+/** Render source files as path-annotated fences (the same shape the model emits). */
+export function formatSourceFiles(files: Record<string, string>): string {
+  return Object.entries(files)
+    .map(([file, content]) => {
+      const lang = file.endsWith('.css') ? 'css' : 'tsx';
+      return `\`\`\`${lang} ${file}\n${content}\`\`\``;
+    })
+    .join('\n\n');
 }

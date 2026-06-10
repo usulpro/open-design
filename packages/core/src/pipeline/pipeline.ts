@@ -4,11 +4,13 @@ import type { CoreConfig } from '../config.js';
 import type { GenerationContext, GenerationResult, LlmProvider } from '../llm/types.js';
 import type { RunLog, RunRecord } from '../metrics.js';
 import type { ProjectStore } from '../storage.js';
-import type { ArtifactRenderer } from './renderer.js';
+import type { ArtifactBuilder, SourceFiles } from './builder.js';
+import type { ArtifactRenderer, RenderResult } from './renderer.js';
 
 export interface PipelineDeps {
   config: Pick<CoreConfig, 'innerLoopMax' | 'verifierMaxIterations'>;
   provider: LlmProvider;
+  builder: ArtifactBuilder;
   renderer: ArtifactRenderer;
   store: ProjectStore;
   /** Telemetry sink; optional so unit tests can omit it. */
@@ -16,17 +18,19 @@ export interface PipelineDeps {
 }
 
 /**
- * The Claude Design harness, reproduced (ADR-002):
- *   1. context assembly  2. generate  3. inner console-error loop (`done`)
- *   4. verifier loop (`fork_verifier_agent`): screenshot → axe → vision critique
- *   5. persist artifact + messages + run telemetry, emitting GenerateEvent at every step.
+ * The Claude Design harness, reproduced (ADR-002), with the React compile step
+ * (ADR-001 v2):
+ *   1. context assembly   2. generate React source   3. vite build
+ *      (build-fix loop)   4. inner console-error loop (`done`)
+ *   5. verifier loop (`fork_verifier_agent`): screenshot → axe → vision critique
+ *   6. persist artifact + messages + run telemetry, emitting GenerateEvent throughout.
  */
 export async function* runPipeline(
   deps: PipelineDeps,
   projectId: string,
   prompt: string,
 ): AsyncGenerator<GenerateEvent> {
-  const { config, provider, renderer, store, runLog } = deps;
+  const { config, provider, builder, renderer, store, runLog } = deps;
 
   const project = await store.getProject(projectId);
   if (!project) {
@@ -44,6 +48,7 @@ export async function* runPipeline(
     provider: provider.name,
     generatorModel: provider.models.generator,
     criticModel: provider.models.critic,
+    buildFixRounds: 0,
     innerLoopRounds: 0,
     verifierIterations: 0,
     scores: [],
@@ -76,15 +81,33 @@ export async function* runPipeline(
     brief: prompt,
     history,
     designSystem,
-    previousHtml: previous?.html,
+    previousSource: previous?.source,
   };
 
   const iterations: IterationRecord[] = [];
 
+  /** Generate (or re-generate with feedback) and compile, fixing build errors. */
+  const generateAndBuild = async function* (
+    ctx: GenerationContext,
+  ): AsyncGenerator<GenerateEvent, { files: SourceFiles; html: string; title: string }> {
+    let { files, title } = await generate(ctx);
+    let built = await builder.build(files);
+    for (let round = 0; !built.ok && round < config.innerLoopMax; round++) {
+      metrics.buildFixRounds++;
+      yield { type: 'status', message: `Fixing ${built.errors.length} build error(s)…` };
+      ({ files, title } = await generate({ ...ctx, previousSource: files, buildErrors: built.errors }));
+      built = await builder.build(files);
+    }
+    if (!built.ok) {
+      throw new Error(`Artifact failed to build after ${config.innerLoopMax} fix round(s):\n${built.errors.join('\n')}`);
+    }
+    yield { type: 'html', html: built.html, partial: false };
+    return { files, html: built.html, title };
+  };
+
   try {
     yield { type: 'status', message: previous ? 'Editing the current design…' : 'Generating design…' };
-    let { html, title } = await generate(baseCtx);
-    yield { type: 'html', html, partial: false };
+    let { files, html, title } = yield* generateAndBuild(baseCtx);
 
     // Inner loop — clone of the `done` tool: render, return console errors, fix.
     yield { type: 'status', message: 'Rendering…' };
@@ -92,8 +115,11 @@ export async function* runPipeline(
     for (let round = 0; render.consoleErrors.length > 0 && round < config.innerLoopMax; round++) {
       metrics.innerLoopRounds++;
       yield { type: 'status', message: `Fixing ${render.consoleErrors.length} console error(s)…` };
-      ({ html, title } = await generate({ ...baseCtx, previousHtml: html, consoleErrors: render.consoleErrors }));
-      yield { type: 'html', html, partial: false };
+      ({ files, html, title } = yield* generateAndBuild({
+        ...baseCtx,
+        previousSource: files,
+        consoleErrors: render.consoleErrors,
+      }));
       render = await renderer.render(html);
     }
 
@@ -128,21 +154,28 @@ export async function* runPipeline(
       if (iteration === config.verifierMaxIterations - 1) break;
 
       yield { type: 'status', message: `Applying ${critique.issues.length} reviewer fix(es)…` };
-      ({ html, title } = await generate({ ...baseCtx, previousHtml: html, critiqueIssues: critique.issues }));
-      yield { type: 'html', html, partial: false };
+      ({ files, html, title } = yield* generateAndBuild({
+        ...baseCtx,
+        previousSource: files,
+        critiqueIssues: critique.issues,
+      }));
       render = await renderer.render(html);
       // Console regressions introduced by the fix get one cheap repair pass.
       if (render.consoleErrors.length > 0) {
         metrics.innerLoopRounds++;
-        ({ html, title } = await generate({ ...baseCtx, previousHtml: html, consoleErrors: render.consoleErrors }));
+        ({ files, html, title } = yield* generateAndBuild({
+          ...baseCtx,
+          previousSource: files,
+          consoleErrors: render.consoleErrors,
+        }));
         render = await renderer.render(html);
       }
     }
 
     // Screenshots were saved before the revision number existed; re-key them now.
-    const revisionId = `rev-${String((previousRevision(await store.getLatestArtifact(projectId))) + 1).padStart(4, '0')}`;
+    const revisionId = `rev-${String((await nextRevision(store, projectId))).padStart(4, '0')}`;
     await renameIterationScreenshots(store, projectId, revisionId, iterations);
-    const artifact = await store.saveArtifact(projectId, { html, title, iterations });
+    const artifact = await store.saveArtifact(projectId, { html, title, iterations, source: files });
     await store.saveScreenshot(projectId, `${artifact.id}-desktop.png`, render.screenshots.desktop);
     await store.saveScreenshot(projectId, `${artifact.id}-mobile.png`, render.screenshots.mobile);
 
@@ -154,7 +187,6 @@ export async function* runPipeline(
     });
 
     metrics.artifactId = artifact.id;
-    metrics.verifierIterations = iterations.length;
     metrics.accepted = lastCritique?.accept ?? false;
     metrics.axeViolations = render.axeViolations.length;
     metrics.htmlBytes = Buffer.byteLength(html, 'utf8');
@@ -170,8 +202,8 @@ export async function* runPipeline(
   }
 }
 
-function previousRevision(latest: Artifact | null): number {
-  return latest?.revision ?? 0;
+async function nextRevision(store: ProjectStore, projectId: string): Promise<number> {
+  return ((await store.getLatestArtifact(projectId))?.revision ?? 0) + 1;
 }
 
 async function renameIterationScreenshots(
@@ -199,3 +231,6 @@ function assistantSummary(title: string, iterations: IterationRecord[], critique
     : `delivered after ${passes} review pass(es) (iteration cap reached)`;
   return `**${title}** — ${verdict}.${critiqueSummary ? `\n\n> ${critiqueSummary}` : ''}`;
 }
+
+// Re-exported for tests that need the render result type.
+export type { RenderResult };

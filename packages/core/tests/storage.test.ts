@@ -39,8 +39,9 @@ describe('ProjectStore', () => {
 
   it('saves artifact revisions with increasing revision numbers', async () => {
     const project = await store.createProject('Revisions');
-    const first = await store.saveArtifact(project.id, { html: '<!DOCTYPE html><p>1</p>', title: 'v1', iterations: [] });
-    const second = await store.saveArtifact(project.id, { html: '<!DOCTYPE html><p>2</p>', title: 'v2', iterations: [] });
+    const source = { 'src/App.tsx': 'export default function App() { return null; }\n' };
+    const first = await store.saveArtifact(project.id, { html: '<!DOCTYPE html><p>1</p>', title: 'v1', iterations: [], source });
+    const second = await store.saveArtifact(project.id, { html: '<!DOCTYPE html><p>2</p>', title: 'v2', iterations: [], source });
 
     expect(first.id).toBe('rev-0001');
     expect(second.revision).toBe(2);

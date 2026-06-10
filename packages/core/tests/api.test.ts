@@ -4,7 +4,7 @@ import type { Artifact, Project } from '@open-design/shared';
 import { MockProvider } from '../src/llm/mock.js';
 import { createApp } from '../src/server.js';
 import type { ProjectStore } from '../src/storage.js';
-import { FakeRenderer, tempStore } from './helpers.js';
+import { FakeBuilder, FakeRenderer, tempStore } from './helpers.js';
 
 describe('HTTP API', () => {
   let app: Hono;
@@ -28,6 +28,7 @@ describe('HTTP API', () => {
       },
       store,
       provider: new MockProvider(),
+      builder: new FakeBuilder(),
       renderer: new FakeRenderer(),
     });
   });

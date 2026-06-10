@@ -23,16 +23,19 @@ Open http://localhost:5173, create a project, prompt: *"A landing page for a sma
 ## How it works
 
 ```
-prompt ─▶ generate (Claude, single self-contained HTML)
+prompt ─▶ generate React 19 + TS source (App.tsx, components, hooks)
             │
             ▼
-        render in headless Chromium ──▶ console errors? ──▶ fix & re-render (inner loop)
+        vite build (+Tailwind v4, singlefile) ─▶ build errors? ─▶ fix & rebuild
+            │ one self-contained HTML
+            ▼
+        render in headless Chromium ──▶ console errors? ──▶ fix, rebuild, re-render
             │
             ▼
         verifier: screenshots (1440px + 375px) + axe-core + vision critique
             │ reject (issues)                              │ accept
             ▼                                              ▼
-        targeted edits, loop (≤ N iterations)          save revision, reply in chat
+        targeted edits, loop (≤ N iterations)          save revision (bundle + source)
 ```
 
 This reproduces Claude Design's leaked internals: the cheap `done` console-error loop and the `fork_verifier_agent` "silent verifier" (screenshots + layout probing, silent on pass).

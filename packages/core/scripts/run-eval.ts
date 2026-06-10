@@ -21,6 +21,7 @@ import path from 'node:path';
 import { loadConfig, type CoreConfig } from '../src/config.js';
 import { createProvider } from '../src/llm/index.js';
 import { RunLog, type RunRecord } from '../src/metrics.js';
+import { ViteArtifactBuilder } from '../src/pipeline/builder.js';
 import { runPipeline } from '../src/pipeline/pipeline.js';
 import { Renderer } from '../src/pipeline/renderer.js';
 import { ProjectStore } from '../src/storage.js';
@@ -79,6 +80,7 @@ async function main() {
   console.log(`eval: output → ${outDir}\n`);
 
   const renderer = new Renderer();
+  const builder = new ViteArtifactBuilder();
   const cells: EvalCell[] = [];
 
   try {
@@ -94,7 +96,7 @@ async function main() {
           const started = Date.now();
           const project = await store.createProject(`eval-${brief.id}-${r}`);
           let failed: string | null = null;
-          for await (const event of runPipeline({ config, provider, renderer, store, runLog }, project.id, brief.brief)) {
+          for await (const event of runPipeline({ config, provider, builder, renderer, store, runLog }, project.id, brief.brief)) {
             if (event.type === 'error') failed = event.error;
           }
           const record = (await runLog.readAll()).at(-1)!;

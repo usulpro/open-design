@@ -26,9 +26,12 @@ function providerWith(reply: string, capture?: { body?: any; url?: string; heade
 }
 
 describe('OpenRouterProvider', () => {
-  it('generates HTML through the generator model with system prompt and history', async () => {
+  it('generates React source through the generator model with system prompt and history', async () => {
     const capture: any = {};
-    const provider = providerWith('Bakery hero\n```html\n<!DOCTYPE html><html><body>ok</body></html>\n```', capture);
+    const provider = providerWith(
+      'Bakery hero\n```tsx src/App.tsx\nexport default function App() { return <h1>ok</h1>; }\n```\n```css src/index.css\n@import "tailwindcss";\n```',
+      capture,
+    );
 
     const result = await provider.generateHtml({
       brief: 'a bakery page',
@@ -40,10 +43,11 @@ describe('OpenRouterProvider', () => {
     expect(capture.headers.Authorization).toBe('Bearer sk-or-test');
     expect(capture.body.model).toBe('deepseek/deepseek-chat');
     expect(capture.body.messages[0].role).toBe('system');
-    expect(capture.body.messages[0].content).toContain('Preact micro-app');
+    expect(capture.body.messages[0].content).toContain('React 19');
     expect(capture.body.messages.at(-1)).toMatchObject({ role: 'user', content: 'a bakery page' });
 
-    expect(result.html).toContain('<!DOCTYPE html>');
+    expect(result.files['src/App.tsx']).toContain('export default function App');
+    expect(result.files['src/index.css']).toContain('tailwindcss');
     expect(result.title).toBe('Bakery hero');
     expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 50 });
   });

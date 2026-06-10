@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GenerateEvent } from '@open-design/shared';
 import { MockProvider } from '../src/llm/mock.js';
 import { RunLog } from '../src/metrics.js';
-import { runPipeline } from '../src/pipeline/pipeline.js';
+import { runPipeline, type PipelineDeps } from '../src/pipeline/pipeline.js';
 import type { ProjectStore } from '../src/storage.js';
-import { FakeRenderer, tempStore } from './helpers.js';
+import { FakeBuilder, FakeRenderer, tempStore } from './helpers.js';
 
 async function collect(events: AsyncGenerator<GenerateEvent>): Promise<GenerateEvent[]> {
   const all: GenerateEvent[] = [];
@@ -12,23 +12,31 @@ async function collect(events: AsyncGenerator<GenerateEvent>): Promise<GenerateE
   return all;
 }
 
-describe('runPipeline (mock provider + fake renderer)', () => {
+describe('runPipeline (mock provider + fake builder/renderer)', () => {
   let store: ProjectStore;
   let cleanup: () => Promise<void>;
   let renderer: FakeRenderer;
+  let builder: FakeBuilder;
   const config = { innerLoopMax: 2, verifierMaxIterations: 3 };
+  const deps = (overrides: Partial<PipelineDeps> = {}): PipelineDeps => ({
+    config,
+    provider: new MockProvider(),
+    builder,
+    renderer,
+    store,
+    ...overrides,
+  });
 
   beforeEach(async () => {
     ({ store, cleanup } = await tempStore());
     renderer = new FakeRenderer();
+    builder = new FakeBuilder();
   });
   afterEach(() => cleanup());
 
-  it('runs the full loop: generate → verify (reject) → fix → verify (accept)', async () => {
+  it('runs the full loop: generate → build → verify (reject) → fix → verify (accept)', async () => {
     const project = await store.createProject('Loop');
-    const events = await collect(
-      runPipeline({ config, provider: new MockProvider(), renderer, store }, project.id, 'A landing page for a bakery'),
-    );
+    const events = await collect(runPipeline(deps(), project.id, 'A landing page for a bakery'));
 
     const critiques = events.filter((e) => e.type === 'critique');
     expect(critiques).toHaveLength(2);
@@ -39,6 +47,8 @@ describe('runPipeline (mock provider + fake renderer)', () => {
     expect(done?.type).toBe('done');
     if (done?.type !== 'done') return;
     expect(done.artifact.html).toContain('data-verified');
+    expect(done.artifact.source['src/App.tsx']).toContain('export default function App');
+    expect(done.artifact.source['src/components/Card.tsx']).toBeDefined();
     expect(done.artifact.iterations).toHaveLength(2);
     expect(done.artifact.iterations[0].screenshotPath).toMatch(/^screenshots\/rev-0001-iter-0-desktop\.png$/);
     expect(done.message.role).toBe('assistant');
@@ -51,11 +61,22 @@ describe('runPipeline (mock provider + fake renderer)', () => {
     expect(messages.map((m) => m.role)).toEqual(['user', 'assistant']);
   });
 
+  it('exercises the build-fix loop on non-compiling source', async () => {
+    const project = await store.createProject('Build loop');
+    const events = await collect(runPipeline(deps(), project.id, 'an unbuildable widget'));
+
+    const statuses = events.filter((e) => e.type === 'status').map((e) => (e.type === 'status' ? e.message : ''));
+    expect(statuses.some((s) => s.includes('build error'))).toBe(true);
+
+    const done = events.at(-1);
+    expect(done?.type).toBe('done');
+    if (done?.type !== 'done') return;
+    expect(done.artifact.source['src/App.tsx']).not.toContain('const oops = (;');
+  });
+
   it('exercises the inner console-error loop (clone of `done`)', async () => {
     const project = await store.createProject('Inner loop');
-    const events = await collect(
-      runPipeline({ config, provider: new MockProvider(), renderer, store }, project.id, 'a broken widget'),
-    );
+    const events = await collect(runPipeline(deps(), project.id, 'a broken widget'));
 
     const statuses = events.filter((e) => e.type === 'status').map((e) => (e.type === 'status' ? e.message : ''));
     expect(statuses.some((s) => s.includes('console error'))).toBe(true);
@@ -68,14 +89,13 @@ describe('runPipeline (mock provider + fake renderer)', () => {
 
   it('accepts immediately for a "perfect" brief — silent verifier passes on first try', async () => {
     const project = await store.createProject('Perfect');
-    const events = await collect(
-      runPipeline({ config, provider: new MockProvider(), renderer, store }, project.id, 'a perfect pricing page'),
-    );
+    const events = await collect(runPipeline(deps(), project.id, 'a perfect pricing page'));
 
     const critiques = events.filter((e) => e.type === 'critique');
     expect(critiques).toHaveLength(1);
     expect(critiques[0]).toMatchObject({ critique: { accept: true } });
-    // 1 initial render, no fix rounds, no extra verifier renders.
+    // 1 build + 1 render, no fix rounds, no extra verifier passes.
+    expect(builder.buildCount).toBe(1);
     expect(renderer.renderCount).toBe(1);
   });
 
@@ -86,10 +106,12 @@ describe('runPipeline (mock provider + fake renderer)', () => {
     const original = provider.generateHtml.bind(provider);
     provider.generateHtml = async (ctx, onChunk) => {
       const result = await original(ctx, onChunk);
-      return { ...result, html: result.html.replace(' data-verified="true"', '') };
+      const files = { ...result.files };
+      files['src/App.tsx'] = files['src/App.tsx'].replace(' data-verified="true"', '');
+      return { ...result, files };
     };
 
-    const events = await collect(runPipeline({ config, provider, renderer, store }, project.id, 'anything'));
+    const events = await collect(runPipeline(deps({ provider }), project.id, 'anything'));
     const critiques = events.filter((e) => e.type === 'critique');
     expect(critiques).toHaveLength(config.verifierMaxIterations);
     expect(events.at(-1)?.type).toBe('done');
@@ -100,9 +122,7 @@ describe('runPipeline (mock provider + fake renderer)', () => {
     try {
       const runLog = new RunLog(dir);
       const project = await s.createProject('Telemetry');
-      await collect(
-        runPipeline({ config, provider: new MockProvider(), renderer, store: s, runLog }, project.id, 'a broken widget'),
-      );
+      await collect(runPipeline(deps({ store: s, runLog }), project.id, 'a broken widget'));
 
       const records = await runLog.readAll();
       expect(records).toHaveLength(1);
@@ -113,6 +133,7 @@ describe('runPipeline (mock provider + fake renderer)', () => {
         provider: 'mock',
         generatorModel: 'mock',
         criticModel: 'mock',
+        buildFixRounds: 0,
         innerLoopRounds: 1,
         verifierIterations: 2,
         scores: [6, 9],
@@ -128,10 +149,22 @@ describe('runPipeline (mock provider + fake renderer)', () => {
     }
   });
 
+  it('errors out when the build never succeeds', async () => {
+    const project = await store.createProject('Hopeless build');
+    const provider = new MockProvider();
+    const original = provider.generateHtml.bind(provider);
+    provider.generateHtml = async (ctx, onChunk) => {
+      const result = await original(ctx, onChunk);
+      const files = { ...result.files, 'src/App.tsx': result.files['src/App.tsx'] + '\nconst oops = (;\n' };
+      return { ...result, files };
+    };
+
+    const events = await collect(runPipeline(deps({ provider }), project.id, 'anything'));
+    expect(events.at(-1)).toMatchObject({ type: 'error', error: expect.stringContaining('failed to build') });
+  });
+
   it('emits an error event for an unknown project', async () => {
-    const events = await collect(
-      runPipeline({ config, provider: new MockProvider(), renderer, store }, 'missing12345', 'x'),
-    );
+    const events = await collect(runPipeline(deps(), 'missing12345', 'x'));
     expect(events).toEqual([{ type: 'error', error: expect.stringContaining('not found') }]);
   });
 });

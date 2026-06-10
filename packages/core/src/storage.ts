@@ -111,7 +111,7 @@ export class ProjectStore {
 
   async saveArtifact(
     projectId: string,
-    data: { html: string; title: string; iterations: Artifact['iterations'] },
+    data: { html: string; title: string; iterations: Artifact['iterations']; source: Artifact['source'] },
   ): Promise<Artifact> {
     const existing = await this.listArtifacts(projectId);
     const revision = (existing.at(-1)?.revision ?? 0) + 1;
@@ -121,6 +121,7 @@ export class ProjectStore {
       projectId,
       revision,
       html: data.html,
+      source: data.source,
       title: data.title,
       createdAt: new Date().toISOString(),
       iterations: data.iterations,

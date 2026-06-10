@@ -15,6 +15,8 @@ export interface RunRecord {
   provider: string;
   generatorModel: string;
   criticModel: string;
+  /** Fix rounds consumed by the Vite build-error loop (generator emitted non-compiling code). */
+  buildFixRounds: number;
   /** Fix rounds consumed by the console-error inner loop. */
   innerLoopRounds: number;
   /** Verifier passes executed (length of critique trail). */

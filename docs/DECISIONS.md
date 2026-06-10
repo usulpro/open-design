@@ -2,15 +2,17 @@
 
 Claude Design is closed-source. Where its internals are not public, we made explicit decisions, informed by the research in [docs/research/](research/). Format: context → decision → consequences.
 
-## ADR-001: Artifact format = one self-contained HTML file hosting a Preact app
+## ADR-001 (v2): Artifact = React + Vite source, compiled by core into one self-contained HTML file
 
-**Context.** Claude Design renders live HTML on its canvas and exports "standalone HTML". v0's experience shows constraining output format is the biggest quality lever. Product decision (2026-06-11): artifacts must be React-shaped — components, props, minimal state — not plain HTML, while staying static-friendly and build-free.
+**Context.** Claude Design renders live HTML on its canvas and exports "standalone HTML". v0's experience shows constraining output format is the biggest quality lever. Product decision (2026-06-11, revised same day): artifacts must be **real React** — components, props, hooks, TypeScript — paired with a lightweight static-build framework. v1 of this ADR chose Preact+HTM for zero-build; superseded because the user wants genuine React.
 
-**Decision.** Every artifact revision is exactly one self-contained HTML document whose UI is a **Preact + HTM micro-app**: an import map pointing `preact`/`htm` at esm.sh, components receiving props, `useState`/`useEffect` for interactivity. Preact is the most minimalist React-compatible framework in existence (~4 KB, React API via hooks); HTM gives JSX-like templates with **no transpiler and no build step**, so the single-file constraint holds. Also allowed: inline CSS, Tailwind Play CDN (`@tailwindcss/browser@4`), Google Fonts. Static content may stay as plain markup inside the document — the app shell and interactive regions are Preact components.
+**Decision.** The model writes a small **React 19 + TypeScript** application as path-annotated fenced files (` ```tsx src/App.tsx `, components under `src/`, optional `src/index.css`). Core compiles it with the **Vite JS API + @vitejs/plugin-react + Tailwind CSS v4 + `vite-plugin-singlefile`** (`ViteArtifactBuilder`), producing **one self-contained HTML document** — so everything downstream (srcdoc preview, screenshot renderer, HTML/PDF export) keeps the single-file contract. Build dirs are unique temp folders under `packages/core/.artifact-builds/` (bare imports resolve against core's node_modules; parallel-safe; auto-cleaned). The template owns `index.html`/`src/main.tsx`; `@import "tailwindcss"` is enforced in `index.css`. No external JS deps beyond react/react-dom; no network calls in artifacts.
 
-Rejected alternatives: real React + babel-standalone (~2 MB runtime transpiler per artifact — unjustifiable for static-leaning output); Vite/Next/Astro builds per artifact (kills srcdoc preview, adds infra for no MVP value).
+Build failures feed a **build-fix loop** (same shape as the console-error loop, capped by `INNER_LOOP_MAX`) — TS/JSX errors are caught before rendering and returned to the generator verbatim.
 
-**Consequences.** Preview is a trivial `srcdoc` iframe; export-as-HTML is free; rendering for screenshots needs no bundler; component code maps 1:1 to React if a "real-build tier" export is added later. Exception: the **mock provider's templates stay plain static HTML** (no esm.sh imports) so the test loops render offline — the mock proves plumbing, not the artifact contract.
+Rejected alternatives: Preact+HTM (not real React — user requirement); React + babel-standalone (~2 MB runtime transpiler); Astro islands (two languages for the LLM, hydration complexity); Next/React-Router framework builds (5–15 s per iteration, breaks single-file export — reconsider if multi-page prototypes become a goal).
+
+**Consequences.** Real hooks/state/props and full Tailwind (not the CDN subset); +0.5–2 s build per iteration; artifact revisions store both the bundle (`html`) and the **React source** (`source`) — exporting the source as a project is nearly free and strengthens the future Claude Code handoff bundle. The mock provider emits real compiling React/TSX, so the whole loop works offline.
 
 ## ADR-009: Export scope = standalone HTML + PDF only
 

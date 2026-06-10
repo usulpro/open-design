@@ -31,16 +31,18 @@ Claude Design, distilled:
 │                            │   SSE   │                                      │
 │  /            project list │ ◀────── │  ┌─────────── pipeline ───────────┐  │
 │  /p/:projectId workspace   │         │  │ 1 context    (design system,   │  │
-│   ├─ ChatPanel             │         │  │              history, artifact)│  │
-│   └─ CanvasPanel           │         │  │ 2 generate   (Claude, streamed │  │
-│      <iframe sandbox       │         │  │              single-file HTML) │  │
-│       srcdoc={html}>       │         │  │ 3 inner loop (render → console │  │
-└────────────────────────────┘         │  │              errors → fix)     │  │
-                                       │  │ 4 verifier   (screenshot →     │  │
+│   ├─ ChatPanel             │         │  │              history, source)  │  │
+│   └─ CanvasPanel           │         │  │ 2 generate   React+TS source   │  │
+│      <iframe sandbox       │         │  │ 3 compile    vite build →      │  │
+│       srcdoc={html}>       │         │  │              1 HTML (fix loop) │  │
+└────────────────────────────┘         │  │ 4 inner loop (render → console │  │
+                                       │  │              errors → fix)     │  │
+                                       │  │ 5 verifier   (screenshot →     │  │
                                        │  │   axe-core → vision critique → │  │
                                        │  │   iterate until accept/max N)  │  │
                                        │  └────────────────────────────────┘  │
-                                       │   LLM providers: anthropic | mock    │
+                                       │   Providers: anthropic|openrouter|mock│
+                                       │   Builder: Vite+React+Tailwind→1 file│
                                        │   Renderer: Playwright Chromium      │
                                        │   Storage: filesystem data/projects/ │
                                        └──────────────────────────────────────┘
@@ -58,7 +60,7 @@ Two packages plus shared types:
 - **Routes** (router-based project separation, no auth):
   - `/` — project list, create/delete project.
   - `/p/:projectId` — workspace: ChatPanel (left) + CanvasPanel (right).
-- **CanvasPanel** renders the current artifact in `<iframe sandbox="allow-scripts" srcdoc={html}>` — the Claude-artifacts zero-build tier. Artifacts are fully self-contained HTML hosting a **Preact + HTM micro-app** (ADR-001: components, props, hooks via esm.sh import map — React-shaped but build-free), so preview needs no build step.
+- **CanvasPanel** renders the current artifact in `<iframe sandbox="allow-scripts" srcdoc={html}>`. Artifacts are **React 19 + TS apps compiled by core into one self-contained HTML file** (ADR-001 v2: Vite + Tailwind v4 + singlefile) — the preview stays a trivial srcdoc, no servers per artifact.
 - **Generation UX**: POST `/api/projects/:id/generate` is consumed as an SSE stream. The UI shows pipeline status ("generating…", "rendering…", "critiquing… score 6/10, 3 issues"), live-updates the canvas as soon as HTML is available (progressive refinement, like Claude Design's collapsible tool steps), and appends the final assistant message.
 - **Revisions**: every generation produces a new artifact revision; the workspace has a revision switcher (Claude Design keeps v2/v3 file copies).
 - Dev server proxies `/api` → core (`localhost:8787`).
@@ -84,10 +86,11 @@ In production (`NODE_ENV=production`) core also serves `apps/web/dist` with an S
 ### Generation pipeline (the Claude Design harness, reproduced)
 
 1. **Context assembly** — system prompt (`prompts/system.md`: role, output contract, anti-slop rules from Anthropic's `frontend-design` skill) + the project's `design-system.json` rendered as a DESIGN.md-style manifest + chat history + current artifact HTML when iterating.
-2. **Generate** — the LLM streams one **self-contained HTML file hosting a Preact (htm) app** (ADR-001). Constraining output to a single opinionated format is the v0-proven quality lever; targeted edits of the previous artifact, not regeneration, when iterating.
-3. **Inner loop (clone of `done`)** — render the HTML in headless Chromium (Playwright Node API — cheaper and more deterministic than MCP for a fixed pipeline), collect `console.error` + `pageerror`. If errors: feed them back to the generator and re-render. Max `INNER_LOOP_MAX` rounds (default 2).
-4. **Verifier (clone of `fork_verifier_agent`)** — screenshot at desktop (1440×900) and mobile (375×812) viewports, run axe-core (deterministic findings the vision model shouldn't guess at), then ask the vision model to critique the screenshot against a rubric (visual hierarchy, typography, spacing, color, slop-cluster detection; JSON verdict `{score, accept, issues[]}`). If not accepted and `VERIFIER_MAX_ITERATIONS` (default 3) not reached: feed issues to the generator and repeat from step 3. *Silent on pass* — an accepted design ends the loop immediately.
-5. **Persist & stream** — artifact revision + iteration records (screenshots, critiques, durations) written to disk; every step emitted as an SSE `GenerateEvent` so the UI can show live progress.
+2. **Generate** — the LLM writes a small **React 19 + TypeScript app** as path-annotated fenced files (`src/App.tsx`, components, optional `src/index.css`). Constraining output to a single opinionated stack is the v0-proven quality lever; targeted edits of the previous source, not regeneration, when iterating.
+3. **Compile (ADR-001 v2)** — `ViteArtifactBuilder` builds the source with Vite + Tailwind v4 + singlefile into **one self-contained HTML document**. Build errors loop back to the generator verbatim (build-fix loop, max `INNER_LOOP_MAX` rounds) — TS/JSX mistakes are caught before any rendering.
+4. **Inner loop (clone of `done`)** — render the HTML in headless Chromium (Playwright Node API — cheaper and more deterministic than MCP for a fixed pipeline), collect `console.error` + `pageerror`. If errors: feed them back to the generator, rebuild, re-render. Max `INNER_LOOP_MAX` rounds (default 2).
+5. **Verifier (clone of `fork_verifier_agent`)** — screenshot at desktop (1440×900) and mobile (375×812) viewports, run axe-core (deterministic findings the vision model shouldn't guess at), then ask the vision model to critique the screenshot against a rubric (visual hierarchy, typography, spacing, color, slop-cluster detection; JSON verdict `{score, accept, issues[]}`). If not accepted and `VERIFIER_MAX_ITERATIONS` (default 3) not reached: feed issues to the generator and repeat from step 3. *Silent on pass* — an accepted design ends the loop immediately.
+6. **Persist & stream** — artifact revision (bundle + React source) + iteration records (screenshots, critiques, durations) written to disk; every step emitted as an SSE `GenerateEvent` so the UI can show live progress.
 
 ### LLM provider abstraction
 

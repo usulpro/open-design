@@ -19,8 +19,10 @@ export interface Artifact {
   projectId: string;
   /** Monotonically increasing revision within the project. */
   revision: number;
-  /** Self-contained HTML hosting a Preact+HTM micro-app (ADR-001). Rendered in a sandboxed iframe. */
+  /** Self-contained HTML — the Vite-built React bundle (ADR-001). Rendered in a sandboxed iframe. */
   html: string;
+  /** React/TSX source the model wrote, keyed by path (src/App.tsx, …). */
+  source: Record<string, string>;
   /** Short title Claude gave this revision. */
   title: string;
   createdAt: string;

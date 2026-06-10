@@ -4,6 +4,7 @@ import path from 'node:path';
 import { loadConfig } from './config.js';
 import { createProvider } from './llm/index.js';
 import { RunLog } from './metrics.js';
+import { ViteArtifactBuilder } from './pipeline/builder.js';
 import { Renderer } from './pipeline/renderer.js';
 import { createApp } from './server.js';
 import { ProjectStore } from './storage.js';
@@ -11,9 +12,10 @@ import { ProjectStore } from './storage.js';
 const config = loadConfig();
 const store = new ProjectStore(config.dataDir);
 const provider = createProvider(config);
+const builder = new ViteArtifactBuilder();
 const renderer = new Renderer();
 const runLog = new RunLog(config.dataDir);
-const app = createApp({ config, store, provider, renderer, runLog });
+const app = createApp({ config, store, provider, builder, renderer, runLog });
 
 if (config.production) {
   // ADR-007: one process serves API + built SPA on a VPS.

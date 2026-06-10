@@ -1,5 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
+import { buildBuildErrorFollowup, buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
 import { buildCritiquePrompt, critiqueToolSchema } from '../prompts/critique.js';
 import type { CritiqueInput, CritiqueResult, GenerationContext, GenerationResult, LlmProvider } from './types.js';
 import { buildGenerationTurns, parseGenerationResponse } from './types.js';
@@ -16,6 +16,7 @@ export class AnthropicProvider implements LlmProvider {
 
   async generateHtml(ctx: GenerationContext, onChunk?: (text: string) => void): Promise<GenerationResult> {
     const messages: Anthropic.MessageParam[] = buildGenerationTurns(ctx, {
+      buildErrors: buildBuildErrorFollowup,
       consoleErrors: buildConsoleErrorFollowup,
       critiqueIssues: buildCritiqueFollowup,
     });
