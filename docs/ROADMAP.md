@@ -1,0 +1,61 @@
+# Roadmap — the autonomous development backlog
+
+This file is the **single source of truth for "what's next"**. The dev-iteration
+skill (`.claude/skills/dev-iteration/`) reads it at the start of every iteration
+and updates it at the end. State lives here and in git history — never in the
+agent's memory.
+
+Rules: phases execute in order; within a phase, items execute top-to-bottom;
+one item = one iteration = one commit. An item is `[x]` only when its
+acceptance criteria pass through the listed gates. Blocked items get
+`[!] (blocked: <reason>)` and are skipped.
+
+Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
+**E** = `pnpm test:e2e` · **VM** = mock eval (`eval -- --provider mock`) ·
+**VR** = real eval (costs money — only when the iteration explicitly targets quality) ·
+**VV** = visual check per `.claude/skills/visual-review/`.
+
+## Phase 1 — Export (ADR-009: HTML + PDF only)
+
+- [ ] `GET /api/projects/:id/artifacts/:aid/export/html` — download the bundle as a file (Content-Disposition attachment). Acceptance: curl saves a self-contained .html that opens offline. Gates: T.
+- [ ] `GET …/export/source` — zip of the React source (`src/…` + a generated README with build instructions). Acceptance: zip unpacks, `npm create vite` instructions in README are accurate. Gates: T.
+- [ ] `GET …/export/pdf` — render via `page.pdf()` on the existing Renderer (A4, printBackground). Acceptance: valid PDF magic bytes, >1 KB, contains the page. Gates: T.
+- [ ] Export menu in the workspace header (HTML / PDF / source zip). Acceptance: e2e downloads HTML through the UI. Gates: T, E, VV.
+
+## Phase 2 — Design system (Claude Design headline feature)
+
+- [ ] Design-system editor panel in the workspace (name, colors, typography, rules) over the existing GET/PUT API. Acceptance: saved manifest visibly changes the next generation (mock: accent color flows through). Gates: T, E.
+- [ ] Extraction from pasted CSS/tokens: `POST /api/projects/:id/design-system/extract` — an LLM pass that lifts exact hex/fonts/spacing from pasted CSS or token JSON into the manifest. Acceptance: pasting real CSS yields a correct manifest (unit test with fixture + mock provider extraction contract). Gates: T, VM.
+- [ ] Design-system reuse across projects: copy manifest from another project at creation. Gates: T, E.
+
+## Phase 3 — Inline element comments (the standout UX of Claude Design)
+
+- [ ] postMessage bridge: instrument the artifact bundle (builder injects a tiny script) reporting hover/click element CSS selectors to the host. Acceptance: clicking an element in the canvas surfaces its selector in the UI. Gates: T, E, VV.
+- [ ] Comment pin → targeted prompt: a comment on an element becomes a generation request scoped to that selector ("change ONLY <selector>: <comment>"). Acceptance: e2e — comment on the button changes the button, rest of source diff stays minimal. Gates: T, E.
+
+## Phase 4 — Tweak sliders ("Make tweakable")
+
+- [ ] "Make tweakable" pipeline pass: parameterize the current artifact via CSS variables + emit a slider schema (JSON) alongside the revision. Gates: T, VM.
+- [ ] Slider panel in the workspace; slider changes patch CSS variables live in the iframe (no regeneration), "apply" persists a revision. Gates: T, E, VV.
+
+## Phase 5 — Conversational polish
+
+- [ ] Clarifying-question quiz before the first generation (provider returns questions OR design; UI renders the quiz; answers prepend the brief). Gates: T, E.
+- [ ] Streaming generation text into the chat (provider onChunk → SSE `html` partial events → progress in UI). Gates: T, E.
+
+## Phase 6 — Handoff bundle (Claude Design → Claude Code)
+
+- [ ] `GET …/export/handoff` — zip: React source + design-system manifest + screenshots + HANDOFF.md ("how to continue this in Claude Code"). Acceptance: unpacked bundle gives a coding agent everything to rebuild the design as a real app. Gates: T.
+
+## Phase 7 — Quality tuning (continuous, budget-gated)
+
+- [ ] Model matrix eval: ≥3 generator candidates × pinned critic over all 5 briefs, `--repeat 2`; record the winner in docs/EVALS-LOG.md. Gates: VR (~$0.5–1).
+- [ ] Raise `VERIFIER_MAX_ITERATIONS` for cheap generators based on matrix data (score-vs-cost curve). Gates: VR.
+- [ ] Anti-slop prompt strengthening driven by real screenshots (first run scored 6/10 — generic blue SaaS look). One prompt change per cycle, per the tuning-loop skill. Gates: VM + VR.
+
+## Done
+
+- [x] MVP scaffold: SPA + core + pipeline + two test loops (2026-06-11)
+- [x] OpenRouter provider, per-role models, telemetry, eval harness (2026-06-11)
+- [x] React+Vite artifact compiler, ADR-001 v2 (2026-06-11)
+- [x] First successful real-model eval; 429 retry + CSS @import hoisting fixes (2026-06-11)

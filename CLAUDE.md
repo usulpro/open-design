@@ -4,6 +4,8 @@ Local-first open-source clone of Anthropic's **Claude Design**: chat-driven desi
 
 **Read first:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (system design), [docs/DECISIONS.md](docs/DECISIONS.md) (ADRs for everything not public about Claude Design), [docs/research/](docs/research/) (what Claude Design actually is and how it works).
 
+**Continuing development?** The backlog and its state live in [docs/ROADMAP.md](docs/ROADMAP.md); work it one item at a time via `.claude/skills/dev-iteration/` (one item = one verified commit).
+
 ## Layout
 
 - `apps/web` — React 19 + Vite + Tailwind v4 SPA. Chat left, canvas right; artifacts render in `<iframe sandbox="allow-scripts" srcdoc>`. Dev server proxies `/api` → `localhost:8787`.
