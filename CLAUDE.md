@@ -20,6 +20,7 @@ pnpm test:core    # test loop 1 — core (Vitest; includes real-Chromium rendere
 pnpm test:web     # test loop 2a — web components (Vitest + jsdom)
 pnpm test:e2e     # test loop 2b — Playwright e2e (boots core with mock provider itself)
 pnpm build        # web dist + core dist
+pnpm --filter @open-design/core eval   # tuning-loop eval harness (see docs/EVALS.md; --provider mock is free)
 ```
 
 After ANY change, run the affected loop; before finishing a task, run `pnpm typecheck && pnpm test`. Details and the mock-provider contract: [docs/TESTING.md](docs/TESTING.md).
@@ -33,6 +34,8 @@ After ANY change, run the affected loop; before finishing a task, run `pnpm type
 - e2e owns ports 8787/5173 and refuses to reuse running servers — stop `pnpm dev` before `pnpm test:e2e`.
 - `data/` and `.artifacts/` are runtime state, gitignored; never commit them.
 - When changing generation prompts (`packages/core/src/prompts/`), follow the design-quality skill (`.claude/skills/design-quality/`) — the anti-slop rules there mirror Claude Design's leaked prompt and Anthropic's frontend-design skill.
+- Quality/model tuning goes through the eval harness and run telemetry (`.claude/skills/tuning-loop/`, docs/EVALS.md) — one variable per cycle, pin the critic when comparing generators, verify score gains against the actual screenshots.
+- Models are per-role and config-driven (ADR-010): `GENERATOR_MODEL` / `CRITIC_MODEL` (critic must be vision-capable). Never hardcode a model name outside `config.ts`.
 - When changing the SPA's visible UI, verify visually per `.claude/skills/visual-review/` (Playwright MCP is configured in `.mcp.json`).
 
 ## Environment

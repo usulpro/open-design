@@ -1,0 +1,107 @@
+import { describe, expect, it, vi } from 'vitest';
+import { extractCritiqueJson, OpenRouterProvider } from '../src/llm/openrouter.js';
+
+function providerWith(reply: string, capture?: { body?: any; url?: string; headers?: any }) {
+  const fetchImpl = vi.fn(async (url: any, init: any) => {
+    if (capture) {
+      capture.url = String(url);
+      capture.body = JSON.parse(init.body);
+      capture.headers = init.headers;
+    }
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { content: reply } }],
+        usage: { prompt_tokens: 100, completion_tokens: 50 },
+      }),
+      { status: 200 },
+    );
+  });
+  return new OpenRouterProvider({
+    apiKey: 'sk-or-test',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    generatorModel: 'deepseek/deepseek-chat',
+    criticModel: 'qwen/qwen3-vl',
+    fetchImpl: fetchImpl as unknown as typeof fetch,
+  });
+}
+
+describe('OpenRouterProvider', () => {
+  it('generates HTML through the generator model with system prompt and history', async () => {
+    const capture: any = {};
+    const provider = providerWith('Bakery hero\n```html\n<!DOCTYPE html><html><body>ok</body></html>\n```', capture);
+
+    const result = await provider.generateHtml({
+      brief: 'a bakery page',
+      history: [{ id: '1', projectId: 'p', role: 'user', content: 'a bakery page', createdAt: '' }],
+      designSystem: null,
+    });
+
+    expect(capture.url).toBe('https://openrouter.ai/api/v1/chat/completions');
+    expect(capture.headers.Authorization).toBe('Bearer sk-or-test');
+    expect(capture.body.model).toBe('deepseek/deepseek-chat');
+    expect(capture.body.messages[0].role).toBe('system');
+    expect(capture.body.messages[0].content).toContain('Preact micro-app');
+    expect(capture.body.messages.at(-1)).toMatchObject({ role: 'user', content: 'a bakery page' });
+
+    expect(result.html).toContain('<!DOCTYPE html>');
+    expect(result.title).toBe('Bakery hero');
+    expect(result.usage).toEqual({ inputTokens: 100, outputTokens: 50 });
+  });
+
+  it('sends both screenshots to the critic model and parses a JSON-in-prose verdict', async () => {
+    const capture: any = {};
+    const provider = providerWith(
+      'Reasoning first: the layout {with braces} is decent but cramped.\n' +
+        '{"score": 6, "accept": false, "issues": ["Increase hero size"], "summary": "Cramped."}',
+      capture,
+    );
+
+    const verdict = await provider.critique({
+      brief: 'a bakery page',
+      html: '<!DOCTYPE html>',
+      screenshots: { desktop: Buffer.from('d'), mobile: Buffer.from('m') },
+      axeViolations: ['image-alt (critical): Images must have alt text — 1 node(s)'],
+      iteration: 0,
+    });
+
+    expect(capture.body.model).toBe('qwen/qwen3-vl');
+    const content = capture.body.messages[0].content;
+    expect(content.filter((c: any) => c.type === 'image_url')).toHaveLength(2);
+    expect(content.at(-1).text).toContain('image-alt');
+
+    expect(verdict).toMatchObject({ score: 6, accept: false, issues: ['Increase hero size'] });
+    expect(verdict.usage).toEqual({ inputTokens: 100, outputTokens: 50 });
+  });
+
+  it('surfaces API errors with model context', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{"error":"No endpoints found"}', { status: 404 }));
+    const provider = new OpenRouterProvider({
+      apiKey: 'k',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      generatorModel: 'bad/slug',
+      criticModel: 'bad/slug',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    await expect(provider.generateHtml({ brief: 'x', history: [], designSystem: null })).rejects.toThrow(
+      /bad\/slug/,
+    );
+  });
+});
+
+describe('extractCritiqueJson', () => {
+  it('parses a bare JSON object', () => {
+    expect(extractCritiqueJson('{"score":9,"accept":true,"issues":[],"summary":"ok"}')).toMatchObject({
+      score: 9,
+      accept: true,
+    });
+  });
+
+  it('parses JSON wrapped in a code fence with prose around it', () => {
+    const text = 'Here is my verdict:\n```json\n{"score":7,"accept":false,"issues":["x"],"summary":"meh"}\n```\nDone.';
+    expect(extractCritiqueJson(text)).toMatchObject({ score: 7, issues: ['x'] });
+  });
+
+  it('throws on a reply without JSON', () => {
+    expect(() => extractCritiqueJson('I think it looks great!')).toThrow(/no parseable JSON/);
+  });
+});

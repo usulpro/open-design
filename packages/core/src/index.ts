@@ -3,6 +3,7 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import path from 'node:path';
 import { loadConfig } from './config.js';
 import { createProvider } from './llm/index.js';
+import { RunLog } from './metrics.js';
 import { Renderer } from './pipeline/renderer.js';
 import { createApp } from './server.js';
 import { ProjectStore } from './storage.js';
@@ -11,7 +12,8 @@ const config = loadConfig();
 const store = new ProjectStore(config.dataDir);
 const provider = createProvider(config);
 const renderer = new Renderer();
-const app = createApp({ config, store, provider, renderer });
+const runLog = new RunLog(config.dataDir);
+const app = createApp({ config, store, provider, renderer, runLog });
 
 if (config.production) {
   // ADR-007: one process serves API + built SPA on a VPS.
@@ -22,7 +24,7 @@ if (config.production) {
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(
-    `[open-design core] listening on http://localhost:${info.port} (provider: ${provider.name}, model: ${config.model}${config.production ? ', serving SPA' : ''})`,
+    `[open-design core] listening on http://localhost:${info.port} (provider: ${provider.name}, generator: ${provider.models.generator}, critic: ${provider.models.critic}${config.production ? ', serving SPA' : ''})`,
   );
 });
 

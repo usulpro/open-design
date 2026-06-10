@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { GenerateEvent } from '@open-design/shared';
 import { MockProvider } from '../src/llm/mock.js';
+import { RunLog } from '../src/metrics.js';
 import { runPipeline } from '../src/pipeline/pipeline.js';
 import type { ProjectStore } from '../src/storage.js';
 import { FakeRenderer, tempStore } from './helpers.js';
@@ -92,6 +93,39 @@ describe('runPipeline (mock provider + fake renderer)', () => {
     const critiques = events.filter((e) => e.type === 'critique');
     expect(critiques).toHaveLength(config.verifierMaxIterations);
     expect(events.at(-1)?.type).toBe('done');
+  });
+
+  it('appends a run record with full metrics to runs.jsonl', async () => {
+    const { store: s, dir, cleanup: c } = await tempStore();
+    try {
+      const runLog = new RunLog(dir);
+      const project = await s.createProject('Telemetry');
+      await collect(
+        runPipeline({ config, provider: new MockProvider(), renderer, store: s, runLog }, project.id, 'a broken widget'),
+      );
+
+      const records = await runLog.readAll();
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({
+        projectId: project.id,
+        artifactId: 'rev-0001',
+        brief: 'a broken widget',
+        provider: 'mock',
+        generatorModel: 'mock',
+        criticModel: 'mock',
+        innerLoopRounds: 1,
+        verifierIterations: 2,
+        scores: [6, 9],
+        accepted: true,
+        error: null,
+      });
+      expect(records[0].generationCalls).toBe(3); // initial + console fix + critique fix
+      expect(records[0].critiqueCalls).toBe(2);
+      expect(records[0].durationMs).toBeGreaterThanOrEqual(0);
+      expect(records[0].htmlBytes).toBeGreaterThan(0);
+    } finally {
+      await c();
+    }
   });
 
   it('emits an error event for an unknown project', async () => {

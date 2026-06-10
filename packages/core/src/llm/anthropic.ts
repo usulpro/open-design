@@ -1,40 +1,27 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type { Critique } from '@open-design/shared';
 import { buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
 import { buildCritiquePrompt, critiqueToolSchema } from '../prompts/critique.js';
-import type { CritiqueInput, GenerationContext, GenerationResult, LlmProvider } from './types.js';
-import { parseGenerationResponse } from './types.js';
+import type { CritiqueInput, CritiqueResult, GenerationContext, GenerationResult, LlmProvider } from './types.js';
+import { buildGenerationTurns, parseGenerationResponse } from './types.js';
 
 export class AnthropicProvider implements LlmProvider {
   readonly name = 'anthropic';
+  readonly models: { generator: string; critic: string };
   private client: Anthropic;
 
-  constructor(
-    apiKey: string,
-    private model: string,
-  ) {
+  constructor(apiKey: string, generatorModel: string, criticModel: string) {
     this.client = new Anthropic({ apiKey });
+    this.models = { generator: generatorModel, critic: criticModel };
   }
 
   async generateHtml(ctx: GenerationContext, onChunk?: (text: string) => void): Promise<GenerationResult> {
-    const messages: Anthropic.MessageParam[] = ctx.history.map((m) => ({
-      role: m.role,
-      content: m.content,
-    }));
-    if (ctx.previousHtml) {
-      messages.push({
-        role: 'assistant',
-        content: `Current version of the design:\n\`\`\`html\n${ctx.previousHtml}\n\`\`\``,
-      });
-    }
-    if (ctx.consoleErrors?.length) {
-      messages.push({ role: 'user', content: buildConsoleErrorFollowup(ctx.consoleErrors) });
-    } else if (ctx.critiqueIssues?.length) {
-      messages.push({ role: 'user', content: buildCritiqueFollowup(ctx.critiqueIssues) });
-    }
+    const messages: Anthropic.MessageParam[] = buildGenerationTurns(ctx, {
+      consoleErrors: buildConsoleErrorFollowup,
+      critiqueIssues: buildCritiqueFollowup,
+    });
 
     const stream = this.client.messages.stream({
-      model: this.model,
+      model: this.models.generator,
       max_tokens: 32000,
       system: buildSystemPrompt(ctx.designSystem),
       messages,
@@ -45,12 +32,15 @@ export class AnthropicProvider implements LlmProvider {
       .filter((b): b is Anthropic.TextBlock => b.type === 'text')
       .map((b) => b.text)
       .join('');
-    return parseGenerationResponse(raw);
+    return {
+      ...parseGenerationResponse(raw),
+      usage: { inputTokens: final.usage.input_tokens, outputTokens: final.usage.output_tokens },
+    };
   }
 
-  async critique(input: CritiqueInput): Promise<Critique> {
+  async critique(input: CritiqueInput): Promise<CritiqueResult> {
     const response = await this.client.messages.create({
-      model: this.model,
+      model: this.models.critic,
       max_tokens: 2000,
       tools: [critiqueToolSchema],
       tool_choice: { type: 'tool', name: 'report_critique' },
@@ -80,12 +70,13 @@ export class AnthropicProvider implements LlmProvider {
     });
     const toolUse = response.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
     if (!toolUse) throw new Error('Critique response contained no tool call');
-    const verdict = toolUse.input as Critique;
+    const verdict = toolUse.input as CritiqueResult;
     return {
       score: Number(verdict.score),
       accept: Boolean(verdict.accept),
       issues: Array.isArray(verdict.issues) ? verdict.issues.map(String) : [],
       summary: String(verdict.summary ?? ''),
+      usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens },
     };
   }
 }

@@ -1,12 +1,18 @@
 import path from 'node:path';
 
+export type ProviderName = 'anthropic' | 'openrouter' | 'mock';
+
 export interface CoreConfig {
   port: number;
   dataDir: string;
-  /** 'anthropic' | 'mock'. Falls back to mock when no API key is present. */
-  llmProvider: 'anthropic' | 'mock';
+  llmProvider: ProviderName;
   anthropicApiKey?: string;
-  model: string;
+  openrouterApiKey?: string;
+  openrouterBaseUrl: string;
+  /** Model used for design generation. Switchable per ADR-010 (model flexibility). */
+  generatorModel: string;
+  /** Vision model used for the verifier critique. May differ from the generator. */
+  criticModel: string;
   /** Max fix rounds for the cheap console-error inner loop (clone of `done`). */
   innerLoopMax: number;
   /** Max verifier iterations (clone of `fork_verifier_agent`; Anthropic's harness uses 5–15). */
@@ -16,22 +22,39 @@ export interface CoreConfig {
   webDistDir: string;
 }
 
+const DEFAULT_MODELS: Record<ProviderName, { generator: string; critic: string }> = {
+  anthropic: { generator: 'claude-opus-4-8', critic: 'claude-opus-4-8' },
+  // OpenRouter slugs — override via GENERATOR_MODEL / CRITIC_MODEL; the critic
+  // MUST be a vision-capable model (it judges screenshots).
+  openrouter: { generator: 'deepseek/deepseek-chat', critic: 'google/gemini-2.5-flash' },
+  mock: { generator: 'mock', critic: 'mock' },
+};
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): CoreConfig {
   const anthropicApiKey = env.ANTHROPIC_API_KEY;
-  const requested = env.LLM_PROVIDER ?? (anthropicApiKey ? 'anthropic' : 'mock');
-  if (requested !== 'anthropic' && requested !== 'mock') {
-    throw new Error(`Unknown LLM_PROVIDER "${requested}" (expected "anthropic" or "mock")`);
+  const openrouterApiKey = env.OPENROUTER_API_KEY;
+  const requested =
+    env.LLM_PROVIDER ?? (anthropicApiKey ? 'anthropic' : openrouterApiKey ? 'openrouter' : 'mock');
+  if (requested !== 'anthropic' && requested !== 'openrouter' && requested !== 'mock') {
+    throw new Error(`Unknown LLM_PROVIDER "${requested}" (expected "anthropic", "openrouter" or "mock")`);
   }
   if (requested === 'anthropic' && !anthropicApiKey) {
     throw new Error('LLM_PROVIDER=anthropic requires ANTHROPIC_API_KEY');
   }
+  if (requested === 'openrouter' && !openrouterApiKey) {
+    throw new Error('LLM_PROVIDER=openrouter requires OPENROUTER_API_KEY');
+  }
+  const defaults = DEFAULT_MODELS[requested];
   const root = path.resolve(import.meta.dirname, '../../..');
   return {
     port: Number(env.PORT ?? 8787),
     dataDir: env.DATA_DIR ? path.resolve(env.DATA_DIR) : path.join(root, 'data'),
     llmProvider: requested,
     anthropicApiKey,
-    model: env.OPEN_DESIGN_MODEL ?? 'claude-opus-4-8',
+    openrouterApiKey,
+    openrouterBaseUrl: env.OPENROUTER_BASE_URL ?? 'https://openrouter.ai/api/v1',
+    generatorModel: env.GENERATOR_MODEL ?? env.OPEN_DESIGN_MODEL ?? defaults.generator,
+    criticModel: env.CRITIC_MODEL ?? env.OPEN_DESIGN_MODEL ?? defaults.critic,
     innerLoopMax: Number(env.INNER_LOOP_MAX ?? 2),
     verifierMaxIterations: Number(env.VERIFIER_MAX_ITERATIONS ?? 3),
     production: env.NODE_ENV === 'production',

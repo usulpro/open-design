@@ -20,6 +20,29 @@ Rejected alternatives: real React + babel-standalone (~2 MB runtime transpiler p
 
 **Consequences.** No document-format dependencies; the renderer is the single export engine. "Pitch decks / presentations" disappears from the product's use-case list — Open Design targets prototypes, wireframes, explorations, one-pagers and marketing pages.
 
+## ADR-010: Model flexibility — per-role models, OpenRouter as universal gateway
+
+**Context.** Claude Design runs on one fixed Anthropic model. Product decision (2026-06-11): Open Design must allow experimenting with arbitrary models (including cheap/Chinese ones) and comparing results, switching without code changes.
+
+**Decision.** Three principles:
+1. **Two model roles**: `GENERATOR_MODEL` (text→code; vision not required) and `CRITIC_MODEL` (judges screenshots; MUST be vision-capable) are configured independently — the cost/quality sweet spot is usually a cheap generator + a strong vision critic, since the verifier loop compensates generator weakness with iterations.
+2. **`openrouter` provider** speaks the OpenAI-compatible protocol via plain fetch, covering OpenRouter's whole catalog (DeepSeek, Qwen, Kimi, GLM, Gemini, …) and, via `OPENROUTER_BASE_URL`, any other compatible endpoint (direct vendor APIs, local vLLM/Ollama). Critique uses prompt-shaped JSON, not forced tool calling — tool support is uneven across catalog models.
+3. **All selection lives in config** (`LLM_PROVIDER` + the two model envs); the eval harness builds configs programmatically to benchmark model matrices (docs/EVALS.md).
+
+**Consequences.** Model experiments are an env change or one `--configs` flag; telemetry records generator/critic per run so results stay attributable. Anthropic remains the quality reference (`LLM_PROVIDER=anthropic`).
+
+## ADR-011: Telemetry-first tuning loop
+
+**Context.** The core must be tunable by AI agents (prompts, model choice, deterministic pipeline code) with maximum metric/log coverage — "analysis and tuning" as a repeatable cycle, not vibes.
+
+**Decision.** Two instruments, both file-based and agent-readable:
+1. **Run telemetry**: every pipeline run appends a `RunRecord` line to `<dataDir>/runs.jsonl` — models used, scores per verifier pass, accepted flag, inner-loop fix rounds, generation/critique call counts, token usage, axe violations, HTML size, duration, error. The iteration screenshots referenced by each artifact stay on disk next to it.
+2. **Eval harness** (`pnpm --filter @open-design/core eval`): fixed brief set × model configs through the real pipeline, emitting per-cell and per-config reports (markdown + JSON) into `.artifacts/evals/<ts>/`.
+
+The tuning cycle is: run evals → read report + runs.jsonl + screenshots → change ONE thing (prompt, model, deterministic code) → re-run → compare. Documented for agents in docs/EVALS.md and `.claude/skills/tuning-loop/`.
+
+**Consequences.** Mock-provider evals validate the harness itself for free; real evals cost tokens and are explicitly opt-in. The critic's score is the primary metric and is itself model-dependent — cross-model comparisons should pin the SAME critic while varying generators.
+
 ## ADR-002: Two-tier QA loop — cheap console pass + silent verifier
 
 **Context.** The leaked system prompt reveals Claude Design's loop: `done` returns console errors (cheap, synchronous), then `fork_verifier_agent` spawns a background subagent that screenshots and probes layout, "silent on pass". Anthropic's harness blog describes 5–15 generator–evaluator iterations using Playwright.

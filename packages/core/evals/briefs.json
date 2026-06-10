@@ -1,0 +1,22 @@
+[
+  {
+    "id": "saas-landing",
+    "brief": "A landing page for Ledgerly, a B2B SaaS that automates invoice processing for accounting teams. Hero with a clear value proposition, three feature highlights, social proof strip, and a single primary call to action."
+  },
+  {
+    "id": "dashboard",
+    "brief": "An analytics dashboard prototype for a cycling training app: weekly distance chart, current training load indicator, last three rides list, and a goal progress card. Interactive tab switch between week and month views."
+  },
+  {
+    "id": "portfolio",
+    "brief": "A one-page portfolio for a ceramic artist named Vera Lin. Moody, gallery-like aesthetic, a grid of six works with hover detail, short bio, and a commission inquiry section."
+  },
+  {
+    "id": "pricing",
+    "brief": "A pricing page for a developer tools startup with three tiers (Free, Team, Enterprise), a monthly/annual toggle that updates prices, a feature comparison list, and an FAQ of four questions."
+  },
+  {
+    "id": "event",
+    "brief": "A marketing one-pager for a two-day industrial design conference in Rotterdam called FORM/FUNCTION. Bold typographic identity, schedule overview, three keynote speaker cards, and a registration call to action."
+  }
+]

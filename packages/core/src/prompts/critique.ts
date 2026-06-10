@@ -24,6 +24,20 @@ This is verifier iteration ${opts.iteration + 1}. Accept only work you would shi
 Report your verdict with the report_critique tool.`;
 }
 
+/**
+ * Variant for providers without forced tool calling (e.g. OpenRouter models with
+ * uneven tool support): same rubric, verdict as a bare JSON object.
+ */
+export function buildCritiqueJsonPrompt(opts: { brief: string; axeViolations: string[]; iteration: number }): string {
+  return (
+    buildCritiquePrompt(opts).replace(
+      'Report your verdict with the report_critique tool.',
+      'After reasoning, output your verdict as the LAST thing in your reply: a single JSON object on its own lines, no code fence, shaped exactly as ' +
+        '{"score": <number 1-10>, "accept": <boolean>, "issues": [<strings>], "summary": "<one paragraph>"}.',
+    )
+  );
+}
+
 export const critiqueToolSchema = {
   name: 'report_critique',
   description: 'Report the design review verdict.',

@@ -97,8 +97,15 @@ LlmProvider
  └─ critique(screenshots, axeFindings, brief): Critique JSON
 ```
 
-- **`anthropic`** — `@anthropic-ai/sdk`, model from `OPEN_DESIGN_MODEL` (default: latest Opus — Claude Design runs on Anthropic's most capable vision model).
+Models are configured **per role** (ADR-010): `GENERATOR_MODEL` writes code, `CRITIC_MODEL` judges screenshots (must be vision-capable). Three providers:
+
+- **`anthropic`** — `@anthropic-ai/sdk`; both roles default to the latest Opus (Claude Design runs on Anthropic's most capable vision model). The quality reference.
+- **`openrouter`** — OpenAI-compatible protocol over plain fetch; one implementation covers OpenRouter's whole catalog (DeepSeek, Qwen, Kimi, GLM, Gemini, …) and any compatible endpoint via `OPENROUTER_BASE_URL` (direct vendor APIs, local vLLM/Ollama). The experimentation workhorse — switch models via env, no code changes.
 - **`mock`** — deterministic, key-free templates with valid/invalid variants. Powers the entire test loop and key-less local dev (`LLM_PROVIDER=mock`).
+
+### Telemetry & evals (ADR-011)
+
+Every pipeline run appends a `RunRecord` to `<dataDir>/runs.jsonl`: models used, score per verifier pass, accepted flag, inner-loop rounds, generation/critique calls, token usage, axe violations, duration, error. The eval harness (`pnpm --filter @open-design/core eval`) runs a fixed brief set across model configs through the real pipeline and emits comparison reports to `.artifacts/evals/<ts>/`. Together they form the AI-driven tuning loop documented in [docs/EVALS.md](EVALS.md).
 
 ### Storage (filesystem, no DB)
 

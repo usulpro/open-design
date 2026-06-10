@@ -4,6 +4,7 @@ import { streamSSE } from 'hono/streaming';
 import type { DesignSystem, GenerateRequest } from '@open-design/shared';
 import type { CoreConfig } from './config.js';
 import type { LlmProvider } from './llm/types.js';
+import type { RunLog } from './metrics.js';
 import { runPipeline } from './pipeline/pipeline.js';
 import type { ArtifactRenderer } from './pipeline/renderer.js';
 import type { ProjectStore } from './storage.js';
@@ -13,14 +14,15 @@ export interface ServerDeps {
   store: ProjectStore;
   provider: LlmProvider;
   renderer: ArtifactRenderer;
+  runLog?: RunLog;
 }
 
-export function createApp({ config, store, provider, renderer }: ServerDeps) {
+export function createApp({ config, store, provider, renderer, runLog }: ServerDeps) {
   const app = new Hono();
   app.use('/api/*', cors());
 
   app.get('/api/health', (c) =>
-    c.json({ ok: true, provider: provider.name, model: config.model, version: '0.1.0' }),
+    c.json({ ok: true, provider: provider.name, models: provider.models, version: '0.1.0' }),
   );
 
   app.get('/api/projects', async (c) => c.json(await store.listProjects()));
@@ -80,7 +82,7 @@ export function createApp({ config, store, provider, renderer }: ServerDeps) {
     if (!project) return c.json({ error: 'Not found' }, 404);
 
     return streamSSE(c, async (stream) => {
-      const events = runPipeline({ config, provider, renderer, store }, projectId, body.prompt);
+      const events = runPipeline({ config, provider, renderer, store, runLog }, projectId, body.prompt);
       for await (const event of events) {
         await stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
       }

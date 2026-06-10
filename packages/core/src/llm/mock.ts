@@ -1,5 +1,4 @@
-import type { Critique } from '@open-design/shared';
-import type { CritiqueInput, GenerationContext, GenerationResult, LlmProvider } from './types.js';
+import type { CritiqueInput, CritiqueResult, GenerationContext, GenerationResult, LlmProvider } from './types.js';
 
 /**
  * Deterministic, key-free provider (ADR-003). Powers tests and key-less local dev.
@@ -16,11 +15,13 @@ import type { CritiqueInput, GenerationContext, GenerationResult, LlmProvider } 
  */
 export class MockProvider implements LlmProvider {
   readonly name = 'mock';
+  readonly models = { generator: 'mock', critic: 'mock' };
 
   async generateHtml(ctx: GenerationContext, onChunk?: (text: string) => void): Promise<GenerationResult> {
     const fixingErrors = Boolean(ctx.consoleErrors?.length);
     const fixingCritique = Boolean(ctx.critiqueIssues?.length);
-    const wantBroken = /broken/i.test(ctx.brief) && !fixingErrors;
+    // Broken only on the very first pass — any fix round returns clean HTML.
+    const wantBroken = /broken/i.test(ctx.brief) && !fixingErrors && !fixingCritique;
     const verified = /perfect/i.test(ctx.brief) || fixingCritique;
 
     const html = template({
@@ -38,7 +39,7 @@ export class MockProvider implements LlmProvider {
     return { html, title };
   }
 
-  async critique(input: CritiqueInput): Promise<Critique> {
+  async critique(input: CritiqueInput): Promise<CritiqueResult> {
     const accepted = input.html.includes('data-verified');
     return accepted
       ? { score: 9, accept: true, issues: [], summary: 'Mock verifier: accepted.' }
