@@ -1,0 +1,92 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { streamSSE } from 'hono/streaming';
+import type { DesignSystem, GenerateRequest } from '@open-design/shared';
+import type { CoreConfig } from './config.js';
+import type { LlmProvider } from './llm/types.js';
+import { runPipeline } from './pipeline/pipeline.js';
+import type { ArtifactRenderer } from './pipeline/renderer.js';
+import type { ProjectStore } from './storage.js';
+
+export interface ServerDeps {
+  config: CoreConfig;
+  store: ProjectStore;
+  provider: LlmProvider;
+  renderer: ArtifactRenderer;
+}
+
+export function createApp({ config, store, provider, renderer }: ServerDeps) {
+  const app = new Hono();
+  app.use('/api/*', cors());
+
+  app.get('/api/health', (c) =>
+    c.json({ ok: true, provider: provider.name, model: config.model, version: '0.1.0' }),
+  );
+
+  app.get('/api/projects', async (c) => c.json(await store.listProjects()));
+
+  app.post('/api/projects', async (c) => {
+    const body = await c.req.json().catch(() => ({}));
+    const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : 'Untitled project';
+    return c.json(await store.createProject(name), 201);
+  });
+
+  app.get('/api/projects/:id', async (c) => {
+    const project = await store.getProject(c.req.param('id'));
+    return project ? c.json(project) : c.json({ error: 'Not found' }, 404);
+  });
+
+  app.delete('/api/projects/:id', async (c) => {
+    await store.deleteProject(c.req.param('id'));
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/projects/:id/messages', async (c) => c.json(await store.getMessages(c.req.param('id'))));
+
+  app.get('/api/projects/:id/artifacts', async (c) => {
+    const artifacts = await store.listArtifacts(c.req.param('id'));
+    // List endpoint omits HTML bodies to stay light; fetch one artifact for HTML.
+    return c.json(artifacts.map(({ html, ...meta }) => ({ ...meta, html: undefined })));
+  });
+
+  app.get('/api/projects/:id/artifacts/:artifactId', async (c) => {
+    const artifact = await store.getArtifact(c.req.param('id'), c.req.param('artifactId'));
+    return artifact ? c.json(artifact) : c.json({ error: 'Not found' }, 404);
+  });
+
+  app.get('/api/projects/:id/artifacts/:artifactId/screenshot', async (c) => {
+    const variant = c.req.query('viewport') === 'mobile' ? 'mobile' : 'desktop';
+    const png = await store.readScreenshot(c.req.param('id'), `${c.req.param('artifactId')}-${variant}.png`);
+    if (!png) return c.json({ error: 'Not found' }, 404);
+    return c.body(new Uint8Array(png), 200, { 'Content-Type': 'image/png' });
+  });
+
+  app.get('/api/projects/:id/design-system', async (c) => {
+    const ds = await store.getDesignSystem(c.req.param('id'));
+    return ds ? c.json(ds) : c.json(null);
+  });
+
+  app.put('/api/projects/:id/design-system', async (c) => {
+    const body = (await c.req.json()) as Omit<DesignSystem, 'id' | 'createdAt'>;
+    if (!body || typeof body.name !== 'string') return c.json({ error: 'name is required' }, 400);
+    return c.json(await store.saveDesignSystem(c.req.param('id'), body));
+  });
+
+  app.post('/api/projects/:id/generate', async (c) => {
+    const projectId = c.req.param('id');
+    const body = (await c.req.json().catch(() => ({}))) as GenerateRequest;
+    if (!body.prompt || typeof body.prompt !== 'string') return c.json({ error: 'prompt is required' }, 400);
+    const project = await store.getProject(projectId);
+    if (!project) return c.json({ error: 'Not found' }, 404);
+
+    return streamSSE(c, async (stream) => {
+      const events = runPipeline({ config, provider, renderer, store }, projectId, body.prompt);
+      for await (const event of events) {
+        await stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
+      }
+      await stream.close();
+    });
+  });
+
+  return app;
+}

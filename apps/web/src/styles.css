@@ -1,0 +1,24 @@
+@import 'tailwindcss';
+
+:root {
+  /* Open Design shell palette — deliberately not the artifact's palette. */
+  --od-bg: #16161a;
+  --od-panel: #1f1f24;
+  --od-border: #32323a;
+  --od-text: #e8e6e1;
+  --od-muted: #8e8c86;
+  --od-accent: #d97757;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--od-bg);
+  color: var(--od-text);
+  font-family: 'Georgia', 'Times New Roman', serif;
+}

@@ -1,0 +1,83 @@
+import { useState, type FormEvent } from 'react';
+import type { ChatMessage } from '@open-design/shared';
+
+interface Props {
+  messages: ChatMessage[];
+  status: string | null;
+  busy: boolean;
+  error: string | null;
+  onSend: (prompt: string) => void;
+}
+
+export default function ChatPanel({ messages, status, busy, error, onSend }: Props) {
+  const [draft, setDraft] = useState('');
+
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    const prompt = draft.trim();
+    if (!prompt || busy) return;
+    setDraft('');
+    onSend(prompt);
+  }
+
+  return (
+    <section
+      aria-label="Chat"
+      className="flex w-96 shrink-0 flex-col border-r"
+      style={{ borderColor: 'var(--od-border)', background: 'var(--od-panel)' }}
+    >
+      <div className="flex-1 space-y-4 overflow-y-auto p-4">
+        {messages.length === 0 && (
+          <p className="text-sm" style={{ color: 'var(--od-muted)' }}>
+            Describe the design you want — a landing page, a dashboard, a pitch deck slide…
+          </p>
+        )}
+        {messages.map((message) => (
+          <article key={message.id} data-role={message.role}>
+            <p className="text-xs uppercase tracking-wide" style={{ color: 'var(--od-muted)' }}>
+              {message.role === 'user' ? 'You' : 'Open Design'}
+            </p>
+            <p className="mt-1 whitespace-pre-wrap text-sm">{message.content}</p>
+          </article>
+        ))}
+        {status && (
+          <p role="status" className="text-sm italic" style={{ color: 'var(--od-accent)' }}>
+            {status}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="text-sm text-red-400">
+            {error}
+          </p>
+        )}
+      </div>
+
+      <form onSubmit={submit} className="border-t p-3" style={{ borderColor: 'var(--od-border)' }}>
+        <textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              submit(e);
+            }
+          }}
+          placeholder={busy ? 'Generating…' : 'Describe your design (Enter to send)'}
+          aria-label="Design prompt"
+          rows={3}
+          disabled={busy}
+          className="w-full resize-none border bg-transparent p-2 text-sm outline-none focus-visible:ring-2"
+          style={{ borderColor: 'var(--od-border)' }}
+        />
+        <button
+          type="submit"
+          disabled={busy || !draft.trim()}
+          className="mt-2 w-full px-4 py-2 font-semibold text-black disabled:opacity-40"
+          style={{ background: 'var(--od-accent)' }}
+        >
+          {busy ? 'Working…' : 'Generate'}
+        </button>
+      </form>
+    </section>
+  );
+}

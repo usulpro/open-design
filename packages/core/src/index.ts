@@ -1,0 +1,36 @@
+import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
+import path from 'node:path';
+import { loadConfig } from './config.js';
+import { createProvider } from './llm/index.js';
+import { Renderer } from './pipeline/renderer.js';
+import { createApp } from './server.js';
+import { ProjectStore } from './storage.js';
+
+const config = loadConfig();
+const store = new ProjectStore(config.dataDir);
+const provider = createProvider(config);
+const renderer = new Renderer();
+const app = createApp({ config, store, provider, renderer });
+
+if (config.production) {
+  // ADR-007: one process serves API + built SPA on a VPS.
+  const root = path.relative(process.cwd(), config.webDistDir);
+  app.use('/*', serveStatic({ root }));
+  app.get('*', serveStatic({ path: path.join(root, 'index.html') }));
+}
+
+const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
+  console.log(
+    `[open-design core] listening on http://localhost:${info.port} (provider: ${provider.name}, model: ${config.model}${config.production ? ', serving SPA' : ''})`,
+  );
+});
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.on(signal, () => {
+    void renderer.close().finally(() => {
+      server.close();
+      process.exit(0);
+    });
+  });
+}

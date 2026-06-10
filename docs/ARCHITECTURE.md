@@ -1,0 +1,137 @@
+# Open Design — Architecture
+
+Open Design is a local-first, open-source clone of Anthropic's **Claude Design** (Anthropic Labs, April 2026): a chat-driven design generator with a live canvas, an agentic generation harness, and a visual feedback loop. MVP goal: reproduce Claude Design's behavior and capabilities as faithfully as possible — or better — in a form that runs locally and deploys to a VPS as a simple SPA + Node service. No auth, no accounts; projects are separated only by router paths.
+
+The design is grounded in three research reports (see [docs/research/](research/)):
+- [01 — official docs & Anthropic skills](research/01-official-docs.md)
+- [02 — community knowledge & leaked system prompt](research/02-community-and-internals.md)
+- [03 — visual feedback loop tech](research/03-visual-feedback-loop-tech.md)
+
+## 1. What we are cloning
+
+Claude Design, distilled:
+
+| Claude Design | Mechanism (per research) | Open Design MVP |
+|---|---|---|
+| Chat left, live canvas right | Two-panel SPA; artifacts are live HTML, not images | ✅ same |
+| Agentic generation harness | Claude Code-style tool loop writing HTML/CSS/JS | ✅ pipeline in `@open-design/core` |
+| Cheap inner QA loop | `done` tool: render artifact, return console errors, fix, repeat | ✅ headless Chromium render + console capture |
+| Expensive outer QA loop | `fork_verifier_agent`: background subagent screenshots + vision analysis, silent on pass | ✅ verifier pass: screenshot → axe-core → vision critique → iterate (5–15 iterations per Anthropic's harness blog; MVP defaults to 3) |
+| Design system per team | Reads codebase/design files → persistent token manifest injected into every prompt (cf. Stitch's `design.md`) | ✅ per-project `design-system.json`, editable; extraction from references post-MVP |
+| Iteration: chat / inline comments / direct edits / tweak sliders | Comments = element-targeted prompts; edits = background regeneration; sliders = artifact parameterized via CSS variables | MVP: chat iteration. Post-MVP: element comments, sliders |
+| Export: standalone HTML, ZIP, PDF, PPTX, Canva; handoff bundle to Claude Code | Artifacts are already standalone HTML | MVP: standalone HTML download. Post-MVP: ZIP/PDF, handoff bundle |
+| Anti-slop design quality | `frontend-design` skill rules embedded in system prompt | ✅ same rules in `packages/core/src/prompts/` |
+
+## 2. System overview
+
+```
+┌────────────────────────────┐         ┌──────────────────────────────────────┐
+│   apps/web  (SPA)          │  HTTP   │   packages/core  (Node service)      │
+│  React + Vite + Tailwind   │ ──────▶ │   Hono HTTP API + SSE                │
+│                            │   SSE   │                                      │
+│  /            project list │ ◀────── │  ┌─────────── pipeline ───────────┐  │
+│  /p/:projectId workspace   │         │  │ 1 context    (design system,   │  │
+│   ├─ ChatPanel             │         │  │              history, artifact)│  │
+│   └─ CanvasPanel           │         │  │ 2 generate   (Claude, streamed │  │
+│      <iframe sandbox       │         │  │              single-file HTML) │  │
+│       srcdoc={html}>       │         │  │ 3 inner loop (render → console │  │
+└────────────────────────────┘         │  │              errors → fix)     │  │
+                                       │  │ 4 verifier   (screenshot →     │  │
+                                       │  │   axe-core → vision critique → │  │
+                                       │  │   iterate until accept/max N)  │  │
+                                       │  └────────────────────────────────┘  │
+                                       │   LLM providers: anthropic | mock    │
+                                       │   Renderer: Playwright Chromium      │
+                                       │   Storage: filesystem data/projects/ │
+                                       └──────────────────────────────────────┘
+```
+
+Two packages plus shared types:
+
+- **`apps/web`** (`@open-design/web`) — the SPA. No business logic; talks to core over `/api`.
+- **`packages/core`** (`@open-design/core`) — the generation harness, HTTP API, storage, renderer. In production it also serves the built SPA, so a VPS deployment is a single Node process.
+- **`packages/shared`** (`@open-design/shared`) — TypeScript types for the API contract (`Project`, `Artifact`, `Critique`, `GenerateEvent`, …).
+
+## 3. Frontend (`apps/web`)
+
+- **Stack**: React 19, Vite, TypeScript, Tailwind CSS v4, `react-router`.
+- **Routes** (router-based project separation, no auth):
+  - `/` — project list, create/delete project.
+  - `/p/:projectId` — workspace: ChatPanel (left) + CanvasPanel (right).
+- **CanvasPanel** renders the current artifact in `<iframe sandbox="allow-scripts" srcdoc={html}>` — the Claude-artifacts zero-build tier. Artifacts are fully self-contained HTML (inline CSS/JS; Tailwind Play CDN and esm.sh import maps allowed), so preview needs no build step.
+- **Generation UX**: POST `/api/projects/:id/generate` is consumed as an SSE stream. The UI shows pipeline status ("generating…", "rendering…", "critiquing… score 6/10, 3 issues"), live-updates the canvas as soon as HTML is available (progressive refinement, like Claude Design's collapsible tool steps), and appends the final assistant message.
+- **Revisions**: every generation produces a new artifact revision; the workspace has a revision switcher (Claude Design keeps v2/v3 file copies).
+- Dev server proxies `/api` → core (`localhost:8787`).
+
+## 4. Core (`packages/core`)
+
+### HTTP API (Hono)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/health` | liveness + provider info |
+| GET/POST | `/api/projects` | list / create |
+| GET/DELETE | `/api/projects/:id` | read / delete |
+| GET | `/api/projects/:id/messages` | chat history |
+| GET | `/api/projects/:id/artifacts` | revision list |
+| GET | `/api/projects/:id/artifacts/:artifactId` | one revision (incl. HTML) |
+| GET | `/api/projects/:id/artifacts/:artifactId/screenshot` | verifier screenshot (PNG) |
+| GET/PUT | `/api/projects/:id/design-system` | token manifest |
+| POST | `/api/projects/:id/generate` | run pipeline, stream `GenerateEvent` SSE |
+
+In production (`NODE_ENV=production`) core also serves `apps/web/dist` with an SPA fallback.
+
+### Generation pipeline (the Claude Design harness, reproduced)
+
+1. **Context assembly** — system prompt (`prompts/system.md`: role, output contract, anti-slop rules from Anthropic's `frontend-design` skill) + the project's `design-system.json` rendered as a DESIGN.md-style manifest + chat history + current artifact HTML when iterating.
+2. **Generate** — the LLM streams one **self-contained HTML file**. Constraining output to a single opinionated format is the v0-proven quality lever; targeted edits of the previous artifact, not regeneration, when iterating.
+3. **Inner loop (clone of `done`)** — render the HTML in headless Chromium (Playwright Node API — cheaper and more deterministic than MCP for a fixed pipeline), collect `console.error` + `pageerror`. If errors: feed them back to the generator and re-render. Max `INNER_LOOP_MAX` rounds (default 2).
+4. **Verifier (clone of `fork_verifier_agent`)** — screenshot at desktop (1440×900) and mobile (375×812) viewports, run axe-core (deterministic findings the vision model shouldn't guess at), then ask the vision model to critique the screenshot against a rubric (visual hierarchy, typography, spacing, color, slop-cluster detection; JSON verdict `{score, accept, issues[]}`). If not accepted and `VERIFIER_MAX_ITERATIONS` (default 3) not reached: feed issues to the generator and repeat from step 3. *Silent on pass* — an accepted design ends the loop immediately.
+5. **Persist & stream** — artifact revision + iteration records (screenshots, critiques, durations) written to disk; every step emitted as an SSE `GenerateEvent` so the UI can show live progress.
+
+### LLM provider abstraction
+
+```
+LlmProvider
+ ├─ generateHtml(context, onChunk): streamed HTML generation / targeted edit
+ └─ critique(screenshots, axeFindings, brief): Critique JSON
+```
+
+- **`anthropic`** — `@anthropic-ai/sdk`, model from `OPEN_DESIGN_MODEL` (default: latest Opus — Claude Design runs on Anthropic's most capable vision model).
+- **`mock`** — deterministic, key-free templates with valid/invalid variants. Powers the entire test loop and key-less local dev (`LLM_PROVIDER=mock`).
+
+### Storage (filesystem, no DB)
+
+```
+data/projects/<projectId>/
+  project.json            # Project
+  messages.json           # ChatMessage[]
+  design-system.json      # DesignSystem (optional)
+  artifacts/rev-0001.html # self-contained artifact revisions
+  screenshots/rev-0001-desktop.png, rev-0001-mobile.png
+```
+
+Anonymous MVP: a project id in the URL is the only access control, matching "no auth, router-based separation". A DB can replace this later behind the same storage interface.
+
+## 5. Testing — two agent-runnable loops
+
+Both loops are designed to be run headlessly by coding agents with unambiguous pass/fail output. See [docs/TESTING.md](TESTING.md).
+
+1. **Core loop** — `pnpm test:core` (Vitest): storage unit tests; pipeline integration tests with the mock provider (no API key, no network); renderer tests against real headless Chromium (screenshot produced, console errors captured).
+2. **Web loop** — `pnpm test:web` (Vitest + Testing Library, jsdom) for components, and `pnpm test:e2e` (Playwright) for the full stack: Playwright boots core with `LLM_PROVIDER=mock` + the Vite dev server, then drives the real UI — create project → send prompt → artifact appears in the canvas iframe.
+
+## 6. Deployment (VPS)
+
+Single Node process: `pnpm build` produces `apps/web/dist` (static SPA) and compiled core; `NODE_ENV=production node packages/core/dist/index.js` serves both API and SPA on one port. Put nginx/Caddy in front for TLS if desired. systemd unit example in the README. Requires Chromium for Playwright (`pnpm exec playwright install --with-deps chromium`).
+
+## 7. Decisions for non-public internals
+
+Recorded in [docs/DECISIONS.md](DECISIONS.md): single-file HTML artifact format, silent-verifier loop shape and iteration caps, mock provider as a first-class citizen, srcdoc sandbox preview, filesystem storage, serving SPA from core.
+
+## 8. Post-MVP roadmap (Claude Design parity)
+
+1. **Element-level inline comments** — postMessage bridge from the canvas iframe reporting the clicked element's CSS selector; comment becomes an element-targeted prompt.
+2. **Tweak sliders** — a "make tweakable" pass that parameterizes the artifact via CSS variables and emits a slider schema.
+3. **Design-system extraction** — upload CSS/screenshots/repo URL → extraction prompt builds `design-system.json` (the headline Claude Design feature).
+4. **Export** — ZIP/PDF (headless Chrome print), PPTX; **handoff bundle** (artifact + design system + build notes) for Claude Code.
+5. **Clarifying-question "quiz"** before first generation; **direct canvas edits** with background regeneration.

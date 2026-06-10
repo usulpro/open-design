@@ -1,0 +1,21 @@
+{
+  "name": "open-design",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Open Design — local-first open-source clone of Claude Design (AI design generation with visual feedback loop)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@10.11.0",
+  "scripts": {
+    "dev": "pnpm --parallel --filter @open-design/web --filter @open-design/core dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "test:core": "pnpm --filter @open-design/core test",
+    "test:web": "pnpm --filter @open-design/web test",
+    "test:e2e": "pnpm --filter @open-design/web test:e2e"
+  }
+}
