@@ -26,3 +26,4 @@ data/runs.jsonl
 .vscode/*
 !.vscode/extensions.json
 *.log
+.claude/scheduled_tasks.lock

@@ -16,8 +16,9 @@ export interface ArtifactBuilder {
   build(files: SourceFiles): Promise<BuildOutcome>;
 }
 
-/** Template files the builder owns; generated source cannot override them. */
-const TEMPLATE: SourceFiles = {
+/** Template files the builder owns; generated source cannot override them.
+ *  Also exported for the source-zip export, so an exported project is complete. */
+export const ARTIFACT_TEMPLATE: SourceFiles = {
   'index.html': `<!DOCTYPE html>
 <html lang="en">
   <head>
@@ -96,7 +97,7 @@ export class ViteArtifactBuilder implements ArtifactBuilder {
     // Google Fonts imports mid-file) — hoist them, Tailwind first.
     sanitized['src/index.css'] = normalizeIndexCss(sanitized['src/index.css']);
 
-    for (const [rel, content] of Object.entries({ ...sanitized, ...TEMPLATE })) {
+    for (const [rel, content] of Object.entries({ ...sanitized, ...ARTIFACT_TEMPLATE })) {
       const file = path.join(dir, rel);
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(file, content, 'utf8');

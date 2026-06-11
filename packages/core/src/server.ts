@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import type { DesignSystem, GenerateRequest } from '@open-design/shared';
 import type { CoreConfig } from './config.js';
+import { buildSourceZip, exportSlug } from './export.js';
 import type { LlmProvider } from './llm/types.js';
 import type { RunLog } from './metrics.js';
 import type { ArtifactBuilder } from './pipeline/builder.js';
@@ -61,11 +62,19 @@ export function createApp({ config, store, provider, builder, renderer, runLog }
   app.get('/api/projects/:id/artifacts/:artifactId/export/html', async (c) => {
     const artifact = await store.getArtifact(c.req.param('id'), c.req.param('artifactId'));
     if (!artifact) return c.json({ error: 'Not found' }, 404);
-    const safeTitle = artifact.title.replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-').toLowerCase();
-    const filename = `${safeTitle || artifact.id}.html`;
     return c.body(artifact.html, 200, {
       'Content-Type': 'text/html; charset=utf-8',
-      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Content-Disposition': `attachment; filename="${exportSlug(artifact)}.html"`,
+    });
+  });
+
+  app.get('/api/projects/:id/artifacts/:artifactId/export/source', async (c) => {
+    const artifact = await store.getArtifact(c.req.param('id'), c.req.param('artifactId'));
+    if (!artifact) return c.json({ error: 'Not found' }, 404);
+    const zip = buildSourceZip(artifact);
+    return c.body(new Uint8Array(zip), 200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="${exportSlug(artifact)}-source.zip"`,
     });
   });
 

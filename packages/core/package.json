@@ -20,6 +20,7 @@
     "@open-design/shared": "workspace:*",
     "@tailwindcss/vite": "^4.3.0",
     "@vitejs/plugin-react": "^6.0.2",
+    "fflate": "^0.8.3",
     "hono": "^4.12.25",
     "nanoid": "^5.1.11",
     "playwright": "^1.60.0",

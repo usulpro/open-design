@@ -131,6 +131,38 @@ describe('HTTP API', () => {
     expect(missing.status).toBe(404);
   });
 
+  it('exports the React source as a complete zip project', async () => {
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const project = (await json(
+      await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'Zip' }) }),
+    )) as Project;
+    const generated = await app.request(`/api/projects/${project.id}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'A perfect gallery page' }),
+    });
+    await generated.text();
+
+    const res = await app.request(`/api/projects/${project.id}/artifacts/rev-0001/export/source`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/zip');
+    expect(res.headers.get('content-disposition')).toMatch(/filename=".+-source\.zip"/);
+
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect([bytes[0], bytes[1]]).toEqual([0x50, 0x4b]); // PK magic
+    const entries = unzipSync(bytes);
+    const names = Object.keys(entries);
+    expect(names).toEqual(
+      expect.arrayContaining(['README.md', 'index.html', 'src/main.tsx', 'src/App.tsx', 'src/index.css']),
+    );
+    const readme = strFromU8(entries['README.md']);
+    expect(readme).toContain('npm create vite@latest');
+    expect(readme).toContain('@tailwindcss/vite');
+    expect(strFromU8(entries['src/index.css'])).toContain('@import "tailwindcss";');
+
+    expect((await app.request(`/api/projects/${project.id}/artifacts/rev-9999/export/source`)).status).toBe(404);
+  });
+
   it('round-trips the design system', async () => {
     const project = (await json(
       await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'DS' }) }),
