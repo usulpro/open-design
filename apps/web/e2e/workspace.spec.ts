@@ -30,6 +30,22 @@ test.describe('Open Design workspace', () => {
     await expect(page.getByLabel('Revision')).toHaveValue('rev-0002', { timeout: 90_000 });
   });
 
+  test('export menu downloads the standalone HTML bundle', async ({ page, request }) => {
+    const project = await (await request.post('/api/projects', { data: { name: 'Export test' } })).json();
+    // Generate through the API (SSE body is consumed fully by request.post).
+    const generated = await request.post(`/api/projects/${project.id}/generate`, {
+      data: { prompt: 'A perfect export check' },
+    });
+    expect(generated.ok()).toBeTruthy();
+
+    await page.goto(`/p/${project.id}`);
+    await page.getByText('Export ▾').click();
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'Standalone HTML' }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toMatch(/\.html$/);
+  });
+
   test('projects are isolated by route', async ({ page, request }) => {
     const a = await (await request.post('/api/projects', { data: { name: 'Project A' } })).json();
     const b = await (await request.post('/api/projects', { data: { name: 'Project B' } })).json();

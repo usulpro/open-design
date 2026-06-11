@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import type { Artifact, ChatMessage, GenerateEvent, Project } from '@open-design/shared';
 import CanvasPanel from '../components/CanvasPanel';
 import ChatPanel from '../components/ChatPanel';
+import ExportMenu from '../components/ExportMenu';
 import { api, generate } from '../lib/api';
 
 /** Claude Design's workspace: chat on the left, live canvas on the right. */
@@ -110,8 +111,10 @@ export default function ProjectPage() {
           </Link>
           <h1 className="text-base">{project?.name ?? '…'}</h1>
         </div>
-        {artifacts.length > 0 && (
-          <select
+        <div className="flex items-center gap-3">
+          {currentArtifactId && <ExportMenu projectId={projectId} artifactId={currentArtifactId} />}
+          {artifacts.length > 0 && (
+            <select
             aria-label="Revision"
             value={currentArtifactId ?? ''}
             onChange={(e) => showRevision(e.target.value)}
@@ -124,7 +127,8 @@ export default function ProjectPage() {
               </option>
             ))}
           </select>
-        )}
+          )}
+        </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
