@@ -82,6 +82,28 @@ test.describe('Open Design workspace', () => {
     await expect(page.getByLabel('Heading font')).toHaveValue('Jost');
   });
 
+  test('a new project can copy an existing design system', async ({ page, request }) => {
+    const source = await (await request.post('/api/projects', { data: { name: `Brand source ${Date.now()}` } })).json();
+    await request.put(`/api/projects/${source.id}/design-system`, {
+      data: {
+        name: 'Reusable brand',
+        colors: { accent: '#336699' },
+        typography: { heading: 'Jost', body: 'Georgia' },
+        rules: '',
+      },
+    });
+
+    await page.goto('/');
+    await page.getByLabel('New project name').fill('Copied project');
+    await page.getByLabel('Copy design system from').selectOption(source.id);
+    await page.getByRole('button', { name: 'Create project' }).click();
+
+    await expect(page).toHaveURL(/\/p\/[A-Za-z0-9_-]+/);
+    await page.getByText('Design system ▾').click();
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Reusable brand');
+    await expect(page.getByLabel('Color 1 value')).toHaveValue('#336699');
+  });
+
   test('projects are isolated by route', async ({ page, request }) => {
     const a = await (await request.post('/api/projects', { data: { name: 'Project A' } })).json();
     const b = await (await request.post('/api/projects', { data: { name: 'Project B' } })).json();

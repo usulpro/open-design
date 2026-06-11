@@ -16,8 +16,8 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   listProjects: () => request<Project[]>('/projects'),
-  createProject: (name: string) =>
-    request<Project>('/projects', { method: 'POST', body: JSON.stringify({ name }) }),
+  createProject: (name: string, copyDesignSystemFrom?: string) =>
+    request<Project>('/projects', { method: 'POST', body: JSON.stringify({ name, copyDesignSystemFrom }) }),
   getProject: (id: string) => request<Project>(`/projects/${id}`),
   deleteProject: (id: string) => request<{ ok: boolean }>(`/projects/${id}`, { method: 'DELETE' }),
   getMessages: (id: string) => request<ChatMessage[]>(`/projects/${id}/messages`),

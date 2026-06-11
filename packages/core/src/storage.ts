@@ -163,6 +163,13 @@ export class ProjectStore {
       createdAt: existing?.createdAt ?? new Date().toISOString(),
     };
     await this.writeJson(path.join(this.projectDir(projectId), 'design-system.json'), full);
+    // Mark the project so lists can offer it as a copy source (reuse across projects).
+    const project = await this.getProject(projectId);
+    if (project && project.designSystemId !== full.id) {
+      project.designSystemId = full.id;
+      project.updatedAt = new Date().toISOString();
+      await this.writeJson(path.join(this.projectDir(projectId), 'project.json'), project);
+    }
     return full;
   }
 

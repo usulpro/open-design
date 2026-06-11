@@ -33,7 +33,17 @@ export function createApp({ config, store, provider, builder, renderer, runLog }
   app.post('/api/projects', async (c) => {
     const body = await c.req.json().catch(() => ({}));
     const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : 'Untitled project';
-    return c.json(await store.createProject(name), 201);
+    const project = await store.createProject(name);
+    // Reuse: copy another project's design system at creation.
+    if (typeof body.copyDesignSystemFrom === 'string' && body.copyDesignSystemFrom) {
+      const source = await store.getDesignSystem(body.copyDesignSystemFrom);
+      if (source) {
+        const { id, createdAt, ...draft } = source;
+        await store.saveDesignSystem(project.id, draft);
+        return c.json((await store.getProject(project.id))!, 201);
+      }
+    }
+    return c.json(project, 201);
   });
 
   app.get('/api/projects/:id', async (c) => {

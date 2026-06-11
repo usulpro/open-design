@@ -6,8 +6,10 @@ import { api } from '../lib/api';
 export default function HomePage() {
   const [projects, setProjects] = useState<Project[] | null>(null);
   const [name, setName] = useState('');
+  const [copyFrom, setCopyFrom] = useState('');
   const [error, setError] = useState<string | null>(null);
   const navigate = useNavigate();
+  const withDesignSystem = projects?.filter((p) => p.designSystemId) ?? [];
 
   useEffect(() => {
     api
@@ -19,7 +21,7 @@ export default function HomePage() {
   async function onCreate(e: FormEvent) {
     e.preventDefault();
     try {
-      const project = await api.createProject(name.trim() || 'Untitled project');
+      const project = await api.createProject(name.trim() || 'Untitled project', copyFrom || undefined);
       navigate(`/p/${project.id}`);
     } catch (err) {
       setError((err as Error).message);
@@ -57,6 +59,27 @@ export default function HomePage() {
           Create project
         </button>
       </form>
+
+      {withDesignSystem.length > 0 && (
+        <label className="mt-3 flex items-center gap-2 text-sm" style={{ color: 'var(--od-muted)' }}>
+          Copy design system from
+          <select
+            value={copyFrom}
+            onChange={(e) => setCopyFrom(e.target.value)}
+            className="border bg-transparent px-2 py-1"
+            style={{ borderColor: 'var(--od-border)' }}
+          >
+            <option value="" style={{ color: '#000' }}>
+              — none —
+            </option>
+            {withDesignSystem.map((p) => (
+              <option key={p.id} value={p.id} style={{ color: '#000' }}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
 
       {error && (
         <p role="alert" className="mt-6 text-sm text-red-400">

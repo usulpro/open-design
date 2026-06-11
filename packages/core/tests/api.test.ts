@@ -213,6 +213,37 @@ body { font-family: 'Source Serif 4', Georgia, serif; background: #faf9f5; }`;
     expect(noSource.status).toBe(400);
   });
 
+  it('copies a design system from another project at creation', async () => {
+    const source = (await json(
+      await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'Source' }) }),
+    )) as Project;
+    await app.request(`/api/projects/${source.id}/design-system`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Brandbook',
+        colors: { accent: '#123456' },
+        typography: { heading: 'Jost', body: 'Georgia' },
+        rules: 'reuse me',
+      }),
+    });
+    // Source project is now flagged as a copy source.
+    expect(((await json(await app.request(`/api/projects/${source.id}`))) as Project).designSystemId).toBeTruthy();
+
+    const copy = (await json(
+      await app.request('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: 'Copy', copyDesignSystemFrom: source.id }),
+      }),
+    )) as Project;
+    expect(copy.designSystemId).toBeTruthy();
+    expect(await json(await app.request(`/api/projects/${copy.id}/design-system`))).toMatchObject({
+      name: 'Brandbook',
+      colors: { accent: '#123456' },
+    });
+  });
+
   it('round-trips the design system', async () => {
     const project = (await json(
       await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'DS' }) }),
