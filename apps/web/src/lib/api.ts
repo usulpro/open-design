@@ -38,13 +38,13 @@ export async function generate(
   projectId: string,
   prompt: string,
   onEvent: (event: GenerateEvent) => void,
-  signal?: AbortSignal,
+  options?: { signal?: AbortSignal; target?: { selector: string; text?: string } },
 ): Promise<void> {
   const res = await fetch(`${BASE}/projects/${projectId}/generate`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt }),
-    signal,
+    body: JSON.stringify({ prompt, target: options?.target }),
+    signal: options?.signal,
   });
   if (!res.ok || !res.body) {
     const body = await res.json().catch(() => ({}));

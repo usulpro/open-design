@@ -29,6 +29,7 @@ export async function* runPipeline(
   deps: PipelineDeps,
   projectId: string,
   prompt: string,
+  target?: { selector: string; text?: string },
 ): AsyncGenerator<GenerateEvent> {
   const { config, provider, builder, renderer, store, runLog } = deps;
 
@@ -36,6 +37,13 @@ export async function* runPipeline(
   if (!project) {
     yield { type: 'error', error: `Project ${projectId} not found` };
     return;
+  }
+
+  // Element-targeted comment → scoped instruction (Claude Design inline comments).
+  if (target?.selector) {
+    prompt = `Change ONLY the element matching CSS selector "${target.selector}"${
+      target.text ? ` (current text: "${target.text}")` : ''
+    }. Requested change: ${prompt}\nMake a minimal targeted edit; leave every other element untouched.`;
   }
 
   const startedAt = Date.now();

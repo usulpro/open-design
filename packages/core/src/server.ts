@@ -134,8 +134,13 @@ export function createApp({ config, store, provider, builder, renderer, runLog }
     const project = await store.getProject(projectId);
     if (!project) return c.json({ error: 'Not found' }, 404);
 
+    const target =
+      body.target && typeof body.target.selector === 'string' && body.target.selector
+        ? { selector: body.target.selector, text: typeof body.target.text === 'string' ? body.target.text : undefined }
+        : undefined;
+
     return streamSSE(c, async (stream) => {
-      const events = runPipeline({ config, provider, builder, renderer, store, runLog }, projectId, body.prompt);
+      const events = runPipeline({ config, provider, builder, renderer, store, runLog }, projectId, body.prompt, target);
       for await (const event of events) {
         await stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
       }

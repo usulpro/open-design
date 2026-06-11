@@ -117,6 +117,34 @@ describe('runPipeline (mock provider + fake builder/renderer)', () => {
     expect(events.at(-1)?.type).toBe('done');
   });
 
+  it('applies an element-targeted comment as a minimal edit (inline comments)', async () => {
+    const project = await store.createProject('Comments');
+    await collect(runPipeline(deps(), project.id, 'A perfect base page'));
+    const before = await store.getLatestArtifact(project.id);
+
+    const events = await collect(
+      runPipeline(deps(), project.id, 'set text to Checkout', {
+        selector: '#root > main > section > section:nth-of-type(2) button',
+        text: 'Save changes',
+      }),
+    );
+    const done = events.at(-1);
+    expect(done?.type).toBe('done');
+    if (done?.type !== 'done') return;
+
+    // The button changed; the rest of the source is untouched (minimal diff).
+    expect(done.artifact.source['src/App.tsx']).toContain("'Checkout'");
+    expect(done.artifact.source['src/App.tsx']).not.toContain("{saved ? 'Saved' : 'Save changes'}");
+    expect(done.artifact.source['src/components/Card.tsx']).toBe(before!.source['src/components/Card.tsx']);
+    // Verified marker survived the edit → silent verifier accepts on pass 1.
+    expect(done.artifact.iterations).toHaveLength(1);
+    expect(done.artifact.iterations[0].critique?.accept).toBe(true);
+
+    // The stored user message carries the scoped instruction (transparent history).
+    const messages = await store.getMessages(project.id);
+    expect(messages.at(-2)?.content).toContain('Change ONLY the element matching CSS selector');
+  });
+
   it('appends a run record with full metrics to runs.jsonl', async () => {
     const { store: s, dir, cleanup: c } = await tempStore();
     try {

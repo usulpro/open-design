@@ -85,17 +85,20 @@ export default function ProjectPage() {
     if (!projectId || busy) return;
     setBusy(true);
     setError(null);
+    const target = selection ?? undefined;
     const optimistic: ChatMessage = {
       id: `local-${Date.now()}`,
       projectId,
       role: 'user',
-      content: prompt,
+      content: target ? `📍 ${target.selector}: ${prompt}` : prompt,
       createdAt: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, optimistic]);
+    setSelection(null);
+    setCommentMode(false);
     abortRef.current = new AbortController();
     try {
-      await generate(projectId, prompt, onEvent, abortRef.current.signal);
+      await generate(projectId, prompt, onEvent, { signal: abortRef.current.signal, target });
     } catch (err) {
       if ((err as Error).name !== 'AbortError') setError((err as Error).message);
     } finally {

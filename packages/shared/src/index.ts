@@ -89,4 +89,10 @@ export interface GenerateRequest {
   prompt: string;
   /** Continue from the latest artifact (iterate) instead of starting fresh. */
   iterate?: boolean;
+  /** Element-targeted comment (Claude Design inline comments): scope the change to this selector. */
+  target?: {
+    selector: string;
+    /** Text content of the element when selected — disambiguation for the model. */
+    text?: string;
+  };
 }

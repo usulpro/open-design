@@ -32,9 +32,39 @@ export class MockProvider implements LlmProvider {
     const fixingCritique = Boolean(ctx.critiqueIssues?.length);
     const fixingAnything = fixingBuild || fixingErrors || fixingCritique;
 
+    // Fix passes behave like a real targeted editor: patch the previous source,
+    // never regenerate (so earlier targeted edits survive the QA loops).
+    if (ctx.previousSource && fixingAnything) {
+      const files = { ...ctx.previousSource };
+      if (fixingBuild) {
+        files['src/App.tsx'] = files['src/App.tsx'].replace('\n  const oops = (;', '');
+      }
+      if (fixingErrors) {
+        files['src/App.tsx'] = files['src/App.tsx'].replace(
+          /\nif \(typeof window[\s\S]*?mock-intentional-error[\s\S]*?\}\n/,
+          '\n',
+        );
+      }
+      if (fixingCritique && !files['src/App.tsx'].includes('data-verified')) {
+        files['src/App.tsx'] = files['src/App.tsx'].replace('<main className', '<main data-verified="true" className');
+      }
+      return { files, title: `Mock fix: ${ctx.brief.slice(0, 40)}` };
+    }
+
+    // Element-targeted comment (Claude Design inline comments): minimal edit of
+    // the previous source. Supported instruction: "set text to <label>".
+    if (ctx.previousSource && /change only/i.test(ctx.brief)) {
+      const files = { ...ctx.previousSource };
+      const setText = ctx.brief.match(/set text to\s+([^."\n]+)/i)?.[1]?.trim();
+      if (setText && /button/i.test(ctx.brief)) {
+        files['src/App.tsx'] = files['src/App.tsx'].replace("{saved ? 'Saved' : 'Save changes'}", `'${setText}'`);
+      }
+      return { files, title: `Targeted edit: ${ctx.brief.slice(0, 40)}` };
+    }
+
     const wantUnbuildable = /unbuildable/i.test(ctx.brief) && !fixingAnything;
     const wantBroken = /broken/i.test(ctx.brief) && !fixingAnything && !wantUnbuildable;
-    const verified = /perfect/i.test(ctx.brief) || fixingCritique;
+    const verified = /perfect/i.test(ctx.brief);
 
     const files = appTemplate({
       brief: ctx.brief,

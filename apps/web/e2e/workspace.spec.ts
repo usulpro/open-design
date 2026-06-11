@@ -132,6 +132,29 @@ test.describe('Open Design workspace', () => {
     await expect(chip).not.toBeVisible();
   });
 
+  test('a comment on the button changes only the button', async ({ page, request }) => {
+    const project = await (await request.post('/api/projects', { data: { name: 'Targeted edit' } })).json();
+    const generated = await request.post(`/api/projects/${project.id}/generate`, {
+      data: { prompt: 'A perfect editable page' },
+    });
+    expect(generated.ok()).toBeTruthy();
+
+    await page.goto(`/p/${project.id}`);
+    const canvas = page.frameLocator('[data-testid="design-canvas"]');
+
+    await page.getByRole('button', { name: 'Comment mode' }).click();
+    await canvas.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.getByTestId('selection-chip')).toContainText('button');
+
+    await page.getByLabel('Design prompt').fill('set text to Checkout');
+    await page.getByRole('button', { name: 'Generate' }).click();
+
+    await expect(canvas.getByRole('button', { name: 'Checkout' })).toBeVisible({ timeout: 90_000 });
+    // The rest of the page survived the targeted edit.
+    await expect(canvas.getByText('Section one')).toBeVisible();
+    await expect(page.getByLabel('Revision')).toHaveValue('rev-0002');
+  });
+
   test('projects are isolated by route', async ({ page, request }) => {
     const a = await (await request.post('/api/projects', { data: { name: 'Project A' } })).json();
     const b = await (await request.post('/api/projects', { data: { name: 'Project B' } })).json();
