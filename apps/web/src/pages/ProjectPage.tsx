@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import type { Artifact, ChatMessage, GenerateEvent, Project } from '@open-design/shared';
+import { asElementSelection, type ElementSelection } from '../lib/canvasBridge';
 import CanvasPanel from '../components/CanvasPanel';
 import ChatPanel from '../components/ChatPanel';
 import DesignSystemPanel from '../components/DesignSystemPanel';
@@ -18,7 +19,19 @@ export default function ProjectPage() {
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [commentMode, setCommentMode] = useState(false);
+  const [selection, setSelection] = useState<ElementSelection | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  // Element selections arrive from the sandboxed canvas via postMessage.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const selected = asElementSelection(e.data);
+      if (selected) setSelection(selected);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
 
   useEffect(() => {
     if (!projectId) return;
@@ -113,6 +126,21 @@ export default function ProjectPage() {
           <h1 className="text-base">{project?.name ?? '…'}</h1>
         </div>
         <div className="flex items-center gap-3">
+          {currentHtml && (
+            <button
+              type="button"
+              onClick={() => setCommentMode((m) => !m)}
+              aria-pressed={commentMode}
+              className="border px-3 py-1 text-sm"
+              style={{
+                borderColor: 'var(--od-border)',
+                background: commentMode ? 'var(--od-accent)' : 'transparent',
+                color: commentMode ? '#000' : 'inherit',
+              }}
+            >
+              Comment mode
+            </button>
+          )}
           <DesignSystemPanel projectId={projectId} />
           {currentArtifactId && <ExportMenu projectId={projectId} artifactId={currentArtifactId} />}
           {artifacts.length > 0 && (
@@ -134,8 +162,16 @@ export default function ProjectPage() {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <ChatPanel messages={messages} status={status} busy={busy} error={error} onSend={onSend} />
-        <CanvasPanel html={currentHtml} busy={busy} />
+        <ChatPanel
+          messages={messages}
+          status={status}
+          busy={busy}
+          error={error}
+          onSend={onSend}
+          selection={selection}
+          onClearSelection={() => setSelection(null)}
+        />
+        <CanvasPanel html={currentHtml} busy={busy} commentMode={commentMode} />
       </div>
     </div>
   );

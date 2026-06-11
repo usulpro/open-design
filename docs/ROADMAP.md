@@ -31,7 +31,7 @@ Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
 
 ## Phase 3 — Inline element comments (the standout UX of Claude Design)
 
-- [ ] postMessage bridge: instrument the artifact bundle (builder injects a tiny script) reporting hover/click element CSS selectors to the host. Acceptance: clicking an element in the canvas surfaces its selector in the UI. Gates: T, E, VV.
+- [x] postMessage bridge: instrument the artifact bundle (builder injects a tiny script) reporting hover/click element CSS selectors to the host. Acceptance: clicking an element in the canvas surfaces its selector in the UI. Gates: T, E, VV. *(2026-06-11: injected at PREVIEW time in CanvasPanel, not in exports; Comment mode toggle; hover outline + selection chip above the chat input)*
 - [ ] Comment pin → targeted prompt: a comment on an element becomes a generation request scoped to that selector ("change ONLY <selector>: <comment>"). Acceptance: e2e — comment on the button changes the button, rest of source diff stays minimal. Gates: T, E.
 
 ## Phase 4 — Tweak sliders ("Make tweakable")

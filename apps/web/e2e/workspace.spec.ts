@@ -104,6 +104,34 @@ test.describe('Open Design workspace', () => {
     await expect(page.getByLabel('Color 1 value')).toHaveValue('#336699');
   });
 
+  test('comment mode: clicking a canvas element surfaces its selector', async ({ page, request }) => {
+    const project = await (await request.post('/api/projects', { data: { name: 'Comments' } })).json();
+    const generated = await request.post(`/api/projects/${project.id}/generate`, {
+      data: { prompt: 'A perfect commentable page' },
+    });
+    expect(generated.ok()).toBeTruthy();
+
+    await page.goto(`/p/${project.id}`);
+    const canvas = page.frameLocator('[data-testid="design-canvas"]');
+    await expect(canvas.getByText('Open Design mock artifact')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Comment mode' }).click();
+    await canvas.getByText('Section one').click();
+
+    const chip = page.getByTestId('selection-chip');
+    await expect(chip).toBeVisible();
+    await expect(chip).toContainText('h2');
+    await expect(chip).toContainText('Section one');
+
+    // In comment mode the click selected the button instead of pressing it.
+    await canvas.getByRole('button', { name: 'Save changes' }).click();
+    await expect(chip).toContainText('button');
+    await expect(canvas.getByRole('button', { name: 'Save changes' })).toBeVisible();
+
+    await page.getByLabel('Clear selection').click();
+    await expect(chip).not.toBeVisible();
+  });
+
   test('projects are isolated by route', async ({ page, request }) => {
     const a = await (await request.post('/api/projects', { data: { name: 'Project A' } })).json();
     const b = await (await request.post('/api/projects', { data: { name: 'Project B' } })).json();

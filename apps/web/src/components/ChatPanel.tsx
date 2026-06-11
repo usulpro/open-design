@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { ChatMessage } from '@open-design/shared';
+import type { ElementSelection } from '../lib/canvasBridge';
 
 interface Props {
   messages: ChatMessage[];
@@ -7,9 +8,12 @@ interface Props {
   busy: boolean;
   error: string | null;
   onSend: (prompt: string) => void;
+  /** Element picked on the canvas in comment mode — shown as a chip above the input. */
+  selection?: ElementSelection | null;
+  onClearSelection?: () => void;
 }
 
-export default function ChatPanel({ messages, status, busy, error, onSend }: Props) {
+export default function ChatPanel({ messages, status, busy, error, onSend, selection, onClearSelection }: Props) {
   const [draft, setDraft] = useState('');
 
   function submit(e: FormEvent) {
@@ -53,6 +57,21 @@ export default function ChatPanel({ messages, status, busy, error, onSend }: Pro
       </div>
 
       <form onSubmit={submit} className="border-t p-3" style={{ borderColor: 'var(--od-border)' }}>
+        {selection && (
+          <p
+            data-testid="selection-chip"
+            className="mb-2 flex items-center justify-between gap-2 border px-2 py-1 text-xs"
+            style={{ borderColor: 'var(--od-accent)', color: 'var(--od-accent)' }}
+          >
+            <span className="truncate">
+              📍 {selection.selector}
+              {selection.text ? ` — “${selection.text}”` : ''}
+            </span>
+            <button type="button" onClick={onClearSelection} aria-label="Clear selection" className="hover:underline">
+              ✕
+            </button>
+          </p>
+        )}
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
