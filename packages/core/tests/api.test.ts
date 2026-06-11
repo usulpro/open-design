@@ -131,6 +131,26 @@ describe('HTTP API', () => {
     expect(missing.status).toBe(404);
   });
 
+  it('exports an artifact as PDF via the renderer', async () => {
+    const project = (await json(
+      await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'Pdf' }) }),
+    )) as Project;
+    const generated = await app.request(`/api/projects/${project.id}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'A perfect poster' }),
+    });
+    await generated.text();
+
+    const res = await app.request(`/api/projects/${project.id}/artifacts/rev-0001/export/pdf`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('application/pdf');
+    expect(res.headers.get('content-disposition')).toMatch(/filename=".+\.pdf"/);
+    expect((await res.text()).startsWith('%PDF-')).toBe(true);
+
+    expect((await app.request(`/api/projects/${project.id}/artifacts/rev-9999/export/pdf`)).status).toBe(404);
+  });
+
   it('exports the React source as a complete zip project', async () => {
     const { unzipSync, strFromU8 } = await import('fflate');
     const project = (await json(

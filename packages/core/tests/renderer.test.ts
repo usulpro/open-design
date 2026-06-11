@@ -30,6 +30,12 @@ describe('Renderer (real Chromium)', () => {
     expect(result.consoleErrors.join('\n')).toContain('thrown-error');
   });
 
+  it('prints a valid PDF (A4, backgrounds)', async () => {
+    const pdf = await renderer.pdf(page('<h1 style="background:#1f5f4a;color:#fff">Poster</h1>'));
+    expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+    expect(pdf.length).toBeGreaterThan(1024);
+  });
+
   it('reports axe-core violations as deterministic findings', async () => {
     // Image without alt text → image-alt violation under wcag2a.
     const result = await renderer.render(

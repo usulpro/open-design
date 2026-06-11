@@ -68,6 +68,16 @@ export function createApp({ config, store, provider, builder, renderer, runLog }
     });
   });
 
+  app.get('/api/projects/:id/artifacts/:artifactId/export/pdf', async (c) => {
+    const artifact = await store.getArtifact(c.req.param('id'), c.req.param('artifactId'));
+    if (!artifact) return c.json({ error: 'Not found' }, 404);
+    const pdf = await renderer.pdf(artifact.html);
+    return c.body(new Uint8Array(pdf), 200, {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="${exportSlug(artifact)}.pdf"`,
+    });
+  });
+
   app.get('/api/projects/:id/artifacts/:artifactId/export/source', async (c) => {
     const artifact = await store.getArtifact(c.req.param('id'), c.req.param('artifactId'));
     if (!artifact) return c.json({ error: 'Not found' }, 404);

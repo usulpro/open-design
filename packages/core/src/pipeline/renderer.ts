@@ -10,6 +10,8 @@ export interface RenderResult {
 /** What the pipeline needs from a renderer; lets tests substitute a fake. */
 export interface ArtifactRenderer {
   render(html: string, opts?: { axe?: boolean }): Promise<RenderResult>;
+  /** Print the artifact to PDF (export surface, ADR-009). */
+  pdf(html: string): Promise<Buffer>;
   close(): Promise<void>;
 }
 
@@ -66,6 +68,19 @@ export class Renderer implements ArtifactRenderer {
       const mobile = await page.screenshot({ fullPage: true });
 
       return { consoleErrors, screenshots: { desktop, mobile }, axeViolations };
+    } finally {
+      await context.close();
+    }
+  }
+
+  async pdf(html: string): Promise<Buffer> {
+    const browser = await this.getBrowser();
+    const context = await browser.newContext({ viewport: DESKTOP, reducedMotion: 'reduce' });
+    try {
+      const page = await context.newPage();
+      await page.setContent(html, { waitUntil: 'load', timeout: 15000 });
+      await page.waitForLoadState('networkidle', { timeout: 5000 }).catch(() => {});
+      return await page.pdf({ format: 'A4', printBackground: true });
     } finally {
       await context.close();
     }

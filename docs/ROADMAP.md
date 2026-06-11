@@ -19,7 +19,7 @@ Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
 
 - [x] `GET /api/projects/:id/artifacts/:aid/export/html` — download the bundle as a file (Content-Disposition attachment). Acceptance: curl saves a self-contained .html that opens offline. Gates: T. *(2026-06-11: filename derived from sanitized artifact title)*
 - [x] `GET …/export/source` — zip of the React source (`src/…` + a generated README with build instructions). Acceptance: zip unpacks, `npm create vite` instructions in README are accurate. Gates: T. *(2026-06-11: zip also includes template index.html/main.tsx → complete runnable project; fflate dep)*
-- [ ] `GET …/export/pdf` — render via `page.pdf()` on the existing Renderer (A4, printBackground). Acceptance: valid PDF magic bytes, >1 KB, contains the page. Gates: T.
+- [x] `GET …/export/pdf` — render via `page.pdf()` on the existing Renderer (A4, printBackground). Acceptance: valid PDF magic bytes, >1 KB, contains the page. Gates: T. *(2026-06-11: pdf() added to ArtifactRenderer interface; real-Chromium test included)*
 - [ ] Export menu in the workspace header (HTML / PDF / source zip). Acceptance: e2e downloads HTML through the UI. Gates: T, E, VV.
 
 ## Phase 2 — Design system (Claude Design headline feature)

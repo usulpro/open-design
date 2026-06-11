@@ -31,6 +31,10 @@ export class FakeRenderer implements ArtifactRenderer {
     };
   }
 
+  async pdf(): Promise<Buffer> {
+    return Buffer.from('%PDF-1.4 fake');
+  }
+
   async close(): Promise<void> {}
 }
 
