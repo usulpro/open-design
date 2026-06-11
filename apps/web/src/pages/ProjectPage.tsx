@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import type { Artifact, ChatMessage, GenerateEvent, Project } from '@open-design/shared';
 import CanvasPanel from '../components/CanvasPanel';
 import ChatPanel from '../components/ChatPanel';
+import DesignSystemPanel from '../components/DesignSystemPanel';
 import ExportMenu from '../components/ExportMenu';
 import { api, generate } from '../lib/api';
 
@@ -112,6 +113,7 @@ export default function ProjectPage() {
           <h1 className="text-base">{project?.name ?? '…'}</h1>
         </div>
         <div className="flex items-center gap-3">
+          <DesignSystemPanel projectId={projectId} />
           {currentArtifactId && <ExportMenu projectId={projectId} artifactId={currentArtifactId} />}
           {artifacts.length > 0 && (
             <select

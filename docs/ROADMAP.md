@@ -24,7 +24,7 @@ Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
 
 ## Phase 2 — Design system (Claude Design headline feature)
 
-- [ ] Design-system editor panel in the workspace (name, colors, typography, rules) over the existing GET/PUT API. Acceptance: saved manifest visibly changes the next generation (mock: accent color flows through). Gates: T, E.
+- [x] Design-system editor panel in the workspace (name, colors, typography, rules) over the existing GET/PUT API. Acceptance: saved manifest visibly changes the next generation (mock: accent color flows through). Gates: T, E. *(2026-06-11: details-dropdown form, dynamic color rows; e2e asserts accent reaches the artifact button CSS)*
 - [ ] Extraction from pasted CSS/tokens: `POST /api/projects/:id/design-system/extract` — an LLM pass that lifts exact hex/fonts/spacing from pasted CSS or token JSON into the manifest. Acceptance: pasting real CSS yields a correct manifest (unit test with fixture + mock provider extraction contract). Gates: T, VM.
 - [ ] Design-system reuse across projects: copy manifest from another project at creation. Gates: T, E.
 

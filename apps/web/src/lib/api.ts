@@ -1,4 +1,4 @@
-import type { Artifact, ChatMessage, GenerateEvent, Project } from '@open-design/shared';
+import type { Artifact, ChatMessage, DesignSystem, GenerateEvent, Project } from '@open-design/shared';
 
 const BASE = '/api';
 
@@ -23,6 +23,9 @@ export const api = {
   getMessages: (id: string) => request<ChatMessage[]>(`/projects/${id}/messages`),
   listArtifacts: (id: string) => request<Artifact[]>(`/projects/${id}/artifacts`),
   getArtifact: (id: string, artifactId: string) => request<Artifact>(`/projects/${id}/artifacts/${artifactId}`),
+  getDesignSystem: (id: string) => request<DesignSystem | null>(`/projects/${id}/design-system`),
+  saveDesignSystem: (id: string, ds: Omit<DesignSystem, 'id' | 'createdAt'>) =>
+    request<DesignSystem>(`/projects/${id}/design-system`, { method: 'PUT', body: JSON.stringify(ds) }),
 };
 
 /**

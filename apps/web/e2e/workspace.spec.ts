@@ -46,6 +46,27 @@ test.describe('Open Design workspace', () => {
     expect(download.suggestedFilename()).toMatch(/\.html$/);
   });
 
+  test('saved design system flows into the next generation', async ({ page, request }) => {
+    const project = await (await request.post('/api/projects', { data: { name: 'DS test' } })).json();
+    await page.goto(`/p/${project.id}`);
+
+    await page.getByText('Design system ▾').click();
+    await page.getByLabel('Name', { exact: true }).fill('Crimson');
+    await page.getByLabel('Color 1 name').fill('accent');
+    await page.getByLabel('Color 1 value').fill('#ff0000');
+    await page.getByRole('button', { name: 'Save design system' }).click();
+    await expect(page.getByRole('status')).toHaveText(/Saved/);
+
+    await page.getByLabel('Design prompt').fill('A perfect crimson hero');
+    await page.getByRole('button', { name: 'Generate' }).click();
+
+    // The mock provider uses designSystem.colors.accent for the primary button.
+    const canvas = page.frameLocator('[data-testid="design-canvas"]');
+    const button = canvas.getByRole('button', { name: 'Save changes' });
+    await expect(button).toBeVisible({ timeout: 90_000 });
+    await expect(button).toHaveCSS('background-color', 'rgb(255, 0, 0)');
+  });
+
   test('projects are isolated by route', async ({ page, request }) => {
     const a = await (await request.post('/api/projects', { data: { name: 'Project A' } })).json();
     const b = await (await request.post('/api/projects', { data: { name: 'Project B' } })).json();
