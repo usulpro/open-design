@@ -25,7 +25,8 @@ Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
 ## Phase 2 — Design system (Claude Design headline feature)
 
 - [x] Design-system editor panel in the workspace (name, colors, typography, rules) over the existing GET/PUT API. Acceptance: saved manifest visibly changes the next generation (mock: accent color flows through). Gates: T, E. *(2026-06-11: details-dropdown form, dynamic color rows; e2e asserts accent reaches the artifact button CSS)*
-- [ ] Extraction from pasted CSS/tokens: `POST /api/projects/:id/design-system/extract` — an LLM pass that lifts exact hex/fonts/spacing from pasted CSS or token JSON into the manifest. Acceptance: pasting real CSS yields a correct manifest (unit test with fixture + mock provider extraction contract). Gates: T, VM.
+- [x] Extraction from pasted CSS/tokens: `POST /api/projects/:id/design-system/extract` — an LLM pass that lifts exact hex/fonts/spacing from pasted CSS or token JSON into the manifest. Acceptance: pasting real CSS yields a correct manifest (unit test with fixture + mock provider extraction contract). Gates: T, VM. *(2026-06-11: extractDesignSystem on all 3 providers; mock lifts hex/font-family deterministically)*
+- [ ] Hook extraction into the DesignSystemPanel UI (paste box + "Extract from CSS" button filling the form). Gates: T, E.
 - [ ] Design-system reuse across projects: copy manifest from another project at creation. Gates: T, E.
 
 ## Phase 3 — Inline element comments (the standout UX of Claude Design)

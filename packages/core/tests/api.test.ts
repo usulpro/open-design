@@ -183,6 +183,36 @@ describe('HTTP API', () => {
     expect((await app.request(`/api/projects/${project.id}/artifacts/rev-9999/export/source`)).status).toBe(404);
   });
 
+  it('extracts a design system from pasted CSS with exact values', async () => {
+    const project = (await json(
+      await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'Extract' }) }),
+    )) as Project;
+
+    const css = `/* Acme brand */
+:root { --brand: #0a2540; --paper: #faf9f5; }
+h1 { font-family: "Fraunces", serif; color: #0a2540; }
+body { font-family: 'Source Serif 4', Georgia, serif; background: #faf9f5; }`;
+
+    const res = await app.request(`/api/projects/${project.id}/design-system/extract`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ source: css }),
+    });
+    expect(res.status).toBe(200);
+    const ds = await json(res);
+    expect(ds.colors.accent).toBe('#0a2540');
+    expect(Object.values(ds.colors)).toContain('#faf9f5');
+    expect(ds.typography).toEqual({ heading: 'Fraunces', body: 'Source Serif 4' });
+
+    // Persisted — the next generation will use it.
+    expect(await json(await app.request(`/api/projects/${project.id}/design-system`))).toMatchObject({
+      colors: { accent: '#0a2540' },
+    });
+
+    const noSource = await app.request(`/api/projects/${project.id}/design-system/extract`, { method: 'POST', body: '{}' });
+    expect(noSource.status).toBe(400);
+  });
+
   it('round-trips the design system', async () => {
     const project = (await json(
       await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'DS' }) }),

@@ -1,8 +1,16 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { buildBuildErrorFollowup, buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
 import { buildCritiquePrompt, critiqueToolSchema } from '../prompts/critique.js';
-import type { CritiqueInput, CritiqueResult, GenerationContext, GenerationResult, LlmProvider } from './types.js';
-import { buildGenerationTurns, parseGenerationResponse } from './types.js';
+import { buildExtractionPrompt, extractToolSchema } from '../prompts/extract.js';
+import type {
+  CritiqueInput,
+  CritiqueResult,
+  ExtractionResult,
+  GenerationContext,
+  GenerationResult,
+  LlmProvider,
+} from './types.js';
+import { buildGenerationTurns, normalizeDesignSystemDraft, parseGenerationResponse } from './types.js';
 
 export class AnthropicProvider implements LlmProvider {
   readonly name = 'anthropic';
@@ -36,6 +44,23 @@ export class AnthropicProvider implements LlmProvider {
     return {
       ...parseGenerationResponse(raw),
       usage: { inputTokens: final.usage.input_tokens, outputTokens: final.usage.output_tokens },
+    };
+  }
+
+  async extractDesignSystem(source: string): Promise<ExtractionResult> {
+    const response = await this.client.messages.create({
+      model: this.models.generator,
+      max_tokens: 3000,
+      tools: [extractToolSchema],
+      tool_choice: { type: 'tool', name: 'report_design_system' },
+      messages: [{ role: 'user', content: buildExtractionPrompt(source) }],
+    });
+    const toolUse = response.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
+    if (!toolUse) throw new Error('Extraction response contained no tool call');
+    const draft = toolUse.input as ExtractionResult;
+    return {
+      ...normalizeDesignSystemDraft(draft),
+      usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens },
     };
   }
 

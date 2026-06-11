@@ -1,7 +1,16 @@
 import { buildBuildErrorFollowup, buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
 import { buildCritiqueJsonPrompt } from '../prompts/critique.js';
-import type { CritiqueInput, CritiqueResult, GenerationContext, GenerationResult, LlmProvider, TokenUsage } from './types.js';
-import { buildGenerationTurns, parseGenerationResponse } from './types.js';
+import { buildExtractionJsonPrompt } from '../prompts/extract.js';
+import type {
+  CritiqueInput,
+  CritiqueResult,
+  ExtractionResult,
+  GenerationContext,
+  GenerationResult,
+  LlmProvider,
+  TokenUsage,
+} from './types.js';
+import { buildGenerationTurns, normalizeDesignSystemDraft, parseGenerationResponse } from './types.js';
 
 export interface OpenRouterOptions {
   apiKey: string;
@@ -91,6 +100,15 @@ export class OpenRouterProvider implements LlmProvider {
     return { ...parseGenerationResponse(text), usage };
   }
 
+  async extractDesignSystem(source: string): Promise<ExtractionResult> {
+    const { text, usage } = await this.chat(
+      this.models.generator,
+      [{ role: 'user', content: buildExtractionJsonPrompt(source) }],
+      3000,
+    );
+    return { ...normalizeDesignSystemDraft(extractTrailingJson(text) as never), usage };
+  }
+
   async critique(input: CritiqueInput): Promise<CritiqueResult> {
     const messages: ChatMessage[] = [
       {
@@ -122,25 +140,29 @@ export class OpenRouterProvider implements LlmProvider {
 }
 
 /** Pull the trailing JSON object out of a free-form reply (models love to add prose and fences). */
-export function extractCritiqueJson(text: string): Omit<CritiqueResult, 'usage'> {
+export function extractTrailingJson(text: string): Record<string, unknown> {
   const cleaned = text.replace(/```(?:json)?/g, '');
   const end = cleaned.lastIndexOf('}');
-  // The verdict is the LAST object; reasoning prose before it may contain braces,
+  // The payload is the LAST object; reasoning prose before it may contain braces,
   // so try the tightest candidate first, then widen to the first opening brace.
   const starts = [cleaned.lastIndexOf('{', end), cleaned.indexOf('{')];
   for (const start of starts) {
     if (start === -1 || end === -1 || start > end) continue;
     try {
-      const parsed = JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
-      return {
-        score: Number(parsed.score),
-        accept: Boolean(parsed.accept),
-        issues: Array.isArray(parsed.issues) ? parsed.issues.map(String) : [],
-        summary: String(parsed.summary ?? ''),
-      };
+      return JSON.parse(cleaned.slice(start, end + 1)) as Record<string, unknown>;
     } catch {
       // try the wider candidate
     }
   }
-  throw new Error(`Critique reply contained no parseable JSON verdict: ${text.slice(0, 200)}`);
+  throw new Error(`Reply contained no parseable JSON object: ${text.slice(0, 200)}`);
+}
+
+export function extractCritiqueJson(text: string): Omit<CritiqueResult, 'usage'> {
+  const parsed = extractTrailingJson(text);
+  return {
+    score: Number(parsed.score),
+    accept: Boolean(parsed.accept),
+    issues: Array.isArray(parsed.issues) ? parsed.issues.map(String) : [],
+    summary: String(parsed.summary ?? ''),
+  };
 }

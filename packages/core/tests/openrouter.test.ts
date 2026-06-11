@@ -101,6 +101,17 @@ describe('OpenRouterProvider', () => {
     expect(result.files['src/App.tsx']).toContain('App');
   });
 
+  it('extracts a design system via JSON-in-prose reply', async () => {
+    const capture: any = {};
+    const provider = providerWith(
+      'Lifting exact values...\n{"name":"Acme","colors":{"accent":"#0a2540"},"typography":{"heading":"Fraunces","body":"Lora"},"rules":"8px spacing scale."}',
+      capture,
+    );
+    const ds = await provider.extractDesignSystem(':root { --brand: #0a2540; }');
+    expect(capture.body.messages[0].content).toContain('Lift EXACT values');
+    expect(ds).toMatchObject({ name: 'Acme', colors: { accent: '#0a2540' }, rules: '8px spacing scale.' });
+  });
+
   it('surfaces API errors with model context', async () => {
     const fetchImpl = vi.fn(async () => new Response('{"error":"No endpoints found"}', { status: 404 }));
     const provider = new OpenRouterProvider({

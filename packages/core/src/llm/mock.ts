@@ -1,4 +1,11 @@
-import type { CritiqueInput, CritiqueResult, GenerationContext, GenerationResult, LlmProvider } from './types.js';
+import type {
+  CritiqueInput,
+  CritiqueResult,
+  ExtractionResult,
+  GenerationContext,
+  GenerationResult,
+  LlmProvider,
+} from './types.js';
 
 /**
  * Deterministic, key-free provider (ADR-003). Powers tests and key-less local dev.
@@ -39,6 +46,30 @@ export class MockProvider implements LlmProvider {
     const title = `Mock design: ${ctx.brief.slice(0, 40)}`;
     if (onChunk) onChunk(files['src/App.tsx']);
     return { files, title };
+  }
+
+  /**
+   * Deterministic extraction: lifts hex colors and font-family stacks straight
+   * from the pasted source — mirrors the "exact values only" contract well
+   * enough for tests and key-less dev.
+   */
+  async extractDesignSystem(source: string): Promise<ExtractionResult> {
+    const hexes = [...new Set(source.match(/#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b/g) ?? [])];
+    const fonts = [
+      ...new Set(
+        [...source.matchAll(/font-family:\s*([^;}]+)/g)].map((m) => m[1].split(',')[0].trim().replace(/["']/g, '')),
+      ),
+    ];
+    const colors: Record<string, string> = {};
+    hexes.slice(0, 6).forEach((hex, i) => {
+      colors[i === 0 ? 'accent' : `color-${i + 1}`] = hex;
+    });
+    return {
+      name: 'Extracted design system (mock)',
+      colors,
+      typography: { heading: fonts[0] ?? '', body: fonts[1] ?? fonts[0] ?? '' },
+      rules: 'Extracted by the mock provider: exact values lifted from the pasted source.',
+    };
   }
 
   async critique(input: CritiqueInput): Promise<CritiqueResult> {

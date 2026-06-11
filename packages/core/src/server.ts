@@ -100,6 +100,17 @@ export function createApp({ config, store, provider, builder, renderer, runLog }
     return ds ? c.json(ds) : c.json(null);
   });
 
+  app.post('/api/projects/:id/design-system/extract', async (c) => {
+    const projectId = c.req.param('id');
+    if (!(await store.getProject(projectId))) return c.json({ error: 'Not found' }, 404);
+    const body = await c.req.json().catch(() => ({}));
+    if (typeof body.source !== 'string' || !body.source.trim()) {
+      return c.json({ error: 'source (pasted CSS/tokens) is required' }, 400);
+    }
+    const { usage, ...draft } = await provider.extractDesignSystem(body.source);
+    return c.json(await store.saveDesignSystem(projectId, draft));
+  });
+
   app.put('/api/projects/:id/design-system', async (c) => {
     const body = (await c.req.json()) as Omit<DesignSystem, 'id' | 'createdAt'>;
     if (!body || typeof body.name !== 'string') return c.json({ error: 'name is required' }, 400);

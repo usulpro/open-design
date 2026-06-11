@@ -32,6 +32,10 @@ export interface GenerationResult {
 /** Critique plus provider-level metadata that doesn't belong in the API contract. */
 export type CritiqueResult = Critique & { usage?: TokenUsage };
 
+/** A design-system manifest as produced by extraction (id/createdAt assigned by storage). */
+export type DesignSystemDraft = Omit<DesignSystem, 'id' | 'createdAt'>;
+export type ExtractionResult = DesignSystemDraft & { usage?: TokenUsage };
+
 export interface CritiqueInput {
   brief: string;
   html: string;
@@ -47,6 +51,8 @@ export interface LlmProvider {
   readonly models: { generator: string; critic: string };
   generateHtml(ctx: GenerationContext, onChunk?: (text: string) => void): Promise<GenerationResult>;
   critique(input: CritiqueInput): Promise<CritiqueResult>;
+  /** Lift a design-system manifest from pasted CSS / tokens (exact values only). */
+  extractDesignSystem(source: string): Promise<ExtractionResult>;
 }
 
 /**
@@ -108,6 +114,25 @@ export function parseGenerationResponse(raw: string): GenerationResult {
   const before = raw.slice(0, first!.index).trim();
   const title = before.split('\n').filter(Boolean).at(-1)?.replace(/^#+\s*/, '').trim() || 'Untitled design';
   return { files, title };
+}
+
+/** Coerce a model-produced manifest into a well-shaped draft (models drift on types). */
+export function normalizeDesignSystemDraft(raw: Partial<DesignSystemDraft> | null | undefined): DesignSystemDraft {
+  const colors: Record<string, string> = {};
+  if (raw?.colors && typeof raw.colors === 'object') {
+    for (const [key, value] of Object.entries(raw.colors)) {
+      if (typeof value === 'string' && value.trim()) colors[key] = value.trim();
+    }
+  }
+  return {
+    name: typeof raw?.name === 'string' && raw.name.trim() ? raw.name.trim() : 'Extracted design system',
+    colors,
+    typography: {
+      heading: String(raw?.typography?.heading ?? '').trim(),
+      body: String(raw?.typography?.body ?? '').trim(),
+    },
+    rules: String(raw?.rules ?? '').trim(),
+  };
 }
 
 /** Render source files as path-annotated fences (the same shape the model emits). */
