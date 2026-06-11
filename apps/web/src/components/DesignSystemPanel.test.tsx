@@ -34,6 +34,37 @@ describe('DesignSystemPanel', () => {
     expect(screen.getByLabelText('Heading font')).toHaveValue('Fraunces');
   });
 
+  it('fills the form from pasted CSS via the extract endpoint', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if ((init?.method ?? 'GET') === 'GET') return new Response('null', { status: 200 });
+        expect(String(url)).toContain('/design-system/extract');
+        expect(JSON.parse(String(init?.body)).source).toContain('#123456');
+        return new Response(
+          JSON.stringify({
+            id: 'ds1',
+            name: 'Extracted design system (mock)',
+            colors: { accent: '#123456' },
+            typography: { heading: 'Jost', body: 'Georgia' },
+            rules: 'lifted',
+            createdAt: '',
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+    render(<DesignSystemPanel projectId="p1" />);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Extract from CSS' })).toBeInTheDocument());
+
+    await userEvent.type(screen.getByLabelText('Paste CSS or tokens'), 'h1 {{ color: #123456; }');
+    await userEvent.click(screen.getByRole('button', { name: 'Extract from CSS' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/Extracted/);
+    expect(screen.getByLabelText('Color 1 value')).toHaveValue('#123456');
+    expect(screen.getByLabelText('Heading font')).toHaveValue('Jost');
+  });
+
   it('saves the edited manifest via PUT', async () => {
     const put = mockFetch(null);
     render(<DesignSystemPanel projectId="p1" />);

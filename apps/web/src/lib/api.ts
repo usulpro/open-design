@@ -26,6 +26,8 @@ export const api = {
   getDesignSystem: (id: string) => request<DesignSystem | null>(`/projects/${id}/design-system`),
   saveDesignSystem: (id: string, ds: Omit<DesignSystem, 'id' | 'createdAt'>) =>
     request<DesignSystem>(`/projects/${id}/design-system`, { method: 'PUT', body: JSON.stringify(ds) }),
+  extractDesignSystem: (id: string, source: string) =>
+    request<DesignSystem>(`/projects/${id}/design-system/extract`, { method: 'POST', body: JSON.stringify({ source }) }),
 };
 
 /**

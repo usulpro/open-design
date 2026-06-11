@@ -20,20 +20,23 @@ export default function DesignSystemPanel({ projectId }: Props) {
   const [heading, setHeading] = useState('');
   const [body, setBody] = useState('');
   const [rules, setRules] = useState('');
-  const [state, setState] = useState<'loading' | 'idle' | 'saving' | 'saved' | 'error'>('loading');
+  const [pasted, setPasted] = useState('');
+  const [state, setState] = useState<'loading' | 'idle' | 'saving' | 'extracting' | 'saved' | 'extracted' | 'error'>('loading');
+
+  const fillFrom = (ds: { name: string; colors: Record<string, string>; typography: { heading: string; body: string }; rules: string }) => {
+    setName(ds.name);
+    const rows = Object.entries(ds.colors).map(([n, v]) => ({ name: n, value: v }));
+    setColors(rows.length ? rows : [{ name: 'accent', value: '' }]);
+    setHeading(ds.typography.heading);
+    setBody(ds.typography.body);
+    setRules(ds.rules);
+  };
 
   useEffect(() => {
     api
       .getDesignSystem(projectId)
       .then((ds) => {
-        if (ds) {
-          setName(ds.name);
-          const rows = Object.entries(ds.colors).map(([n, v]) => ({ name: n, value: v }));
-          setColors(rows.length ? rows : [{ name: 'accent', value: '' }]);
-          setHeading(ds.typography.heading);
-          setBody(ds.typography.body);
-          setRules(ds.rules);
-        }
+        if (ds) fillFrom(ds);
         setState('idle');
       })
       .catch(() => setState('error'));
@@ -50,6 +53,18 @@ export default function DesignSystemPanel({ projectId }: Props) {
         rules,
       });
       setState('saved');
+    } catch {
+      setState('error');
+    }
+  }
+
+  async function onExtract() {
+    if (!pasted.trim()) return;
+    setState('extracting');
+    try {
+      const ds = await api.extractDesignSystem(projectId, pasted);
+      fillFrom(ds);
+      setState('extracted');
     } catch {
       setState('error');
     }
@@ -74,6 +89,28 @@ export default function DesignSystemPanel({ projectId }: Props) {
         className="absolute right-0 z-10 mt-1 flex w-80 flex-col gap-2 border p-3 text-sm"
         style={{ borderColor: 'var(--od-border)', background: 'var(--od-panel)' }}
       >
+        <label className="flex flex-col gap-1">
+          Paste CSS or tokens
+          <textarea
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+            rows={3}
+            placeholder=":root { --brand: #0a2540; } h1 { font-family: Fraunces; }"
+            className="resize-none border bg-transparent px-2 py-1 font-mono text-xs"
+            style={inputStyle}
+          />
+        </label>
+        <button
+          type="button"
+          onClick={onExtract}
+          disabled={state === 'extracting' || !pasted.trim()}
+          className="self-start border px-3 py-1 text-sm disabled:opacity-40"
+          style={inputStyle}
+        >
+          {state === 'extracting' ? 'Extracting…' : 'Extract from CSS'}
+        </button>
+        {state === 'extracted' && <p role="status">Extracted — review below, then save.</p>}
+
         <label className="flex flex-col gap-1">
           Name
           <input value={name} onChange={(e) => setName(e.target.value)} className="border bg-transparent px-2 py-1" style={inputStyle} />

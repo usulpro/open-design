@@ -67,6 +67,21 @@ test.describe('Open Design workspace', () => {
     await expect(button).toHaveCSS('background-color', 'rgb(255, 0, 0)');
   });
 
+  test('extract-from-CSS fills the design system form', async ({ page, request }) => {
+    const project = await (await request.post('/api/projects', { data: { name: 'Extract UI' } })).json();
+    await page.goto(`/p/${project.id}`);
+
+    await page.getByText('Design system ▾').click();
+    await page
+      .getByLabel('Paste CSS or tokens')
+      .fill(':root { --brand: #123456; } h1 { font-family: "Jost", sans-serif; } body { font-family: Georgia, serif; }');
+    await page.getByRole('button', { name: 'Extract from CSS' }).click();
+
+    await expect(page.getByRole('status')).toHaveText(/Extracted/);
+    await expect(page.getByLabel('Color 1 value')).toHaveValue('#123456');
+    await expect(page.getByLabel('Heading font')).toHaveValue('Jost');
+  });
+
   test('projects are isolated by route', async ({ page, request }) => {
     const a = await (await request.post('/api/projects', { data: { name: 'Project A' } })).json();
     const b = await (await request.post('/api/projects', { data: { name: 'Project B' } })).json();
