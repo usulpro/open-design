@@ -58,6 +58,17 @@ export function createApp({ config, store, provider, builder, renderer, runLog }
     return artifact ? c.json(artifact) : c.json({ error: 'Not found' }, 404);
   });
 
+  app.get('/api/projects/:id/artifacts/:artifactId/export/html', async (c) => {
+    const artifact = await store.getArtifact(c.req.param('id'), c.req.param('artifactId'));
+    if (!artifact) return c.json({ error: 'Not found' }, 404);
+    const safeTitle = artifact.title.replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '-').toLowerCase();
+    const filename = `${safeTitle || artifact.id}.html`;
+    return c.body(artifact.html, 200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+    });
+  });
+
   app.get('/api/projects/:id/artifacts/:artifactId/screenshot', async (c) => {
     const variant = c.req.query('viewport') === 'mobile' ? 'mobile' : 'desktop';
     const png = await store.readScreenshot(c.req.param('id'), `${c.req.param('artifactId')}-${variant}.png`);

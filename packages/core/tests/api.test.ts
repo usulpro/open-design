@@ -106,6 +106,31 @@ describe('HTTP API', () => {
     expect(screenshot.headers.get('content-type')).toBe('image/png');
   });
 
+  it('exports an artifact as a downloadable standalone HTML file', async () => {
+    const project = (await json(
+      await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'Export' }) }),
+    )) as Project;
+    const generated = await app.request(`/api/projects/${project.id}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'A perfect hero section' }),
+    });
+    await generated.text(); // drain the SSE stream so the artifact is persisted
+
+
+    const res = await app.request(`/api/projects/${project.id}/artifacts/rev-0001/export/html`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+    expect(res.headers.get('content-disposition')).toMatch(/^attachment; filename=".+\.html"$/);
+    // The download IS the artifact bundle — self-contained by ADR-001.
+    const body = await res.text();
+    const artifact = (await json(await app.request(`/api/projects/${project.id}/artifacts/rev-0001`))) as Artifact;
+    expect(body).toBe(artifact.html);
+
+    const missing = await app.request(`/api/projects/${project.id}/artifacts/rev-9999/export/html`);
+    expect(missing.status).toBe(404);
+  });
+
   it('round-trips the design system', async () => {
     const project = (await json(
       await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'DS' }) }),
