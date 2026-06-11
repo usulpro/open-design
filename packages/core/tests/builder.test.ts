@@ -45,6 +45,31 @@ describe('ViteArtifactBuilder (real Vite)', () => {
   });
 });
 
+describe('parseTweakableResponse', () => {
+  it('separates file fences from the tweaks.json schema', async () => {
+    const { parseTweakableResponse } = await import('../src/llm/types.js');
+    const raw = `Tweakable version
+
+\`\`\`tsx src/App.tsx
+export default function App() { return null; }
+\`\`\`
+
+\`\`\`json tweaks.json
+[{"name":"--tweak-accent","label":"Accent","type":"color","value":"#123456"},
+ {"name":"not-a-var","label":"bad","type":"range","value":"1rem"}]
+\`\`\``;
+    const result = parseTweakableResponse(raw);
+    expect(Object.keys(result.files)).toEqual(['src/App.tsx']);
+    // Invalid entries (no -- prefix) are dropped.
+    expect(result.tweaks).toEqual([{ name: '--tweak-accent', label: 'Accent', type: 'color', value: '#123456', min: undefined, max: undefined, step: undefined, unit: undefined }]);
+  });
+
+  it('throws without a tweaks.json fence', async () => {
+    const { parseTweakableResponse } = await import('../src/llm/types.js');
+    expect(() => parseTweakableResponse('T\n```tsx src/App.tsx\nx\n```')).toThrow(/tweaks\.json/);
+  });
+});
+
 describe('parseGenerationResponse (multi-file contract)', () => {
   it('parses title + path-annotated fences', () => {
     const raw = `Sleek bakery landing

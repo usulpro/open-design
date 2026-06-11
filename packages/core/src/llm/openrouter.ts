@@ -1,6 +1,7 @@
 import { buildBuildErrorFollowup, buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
 import { buildCritiqueJsonPrompt } from '../prompts/critique.js';
 import { buildExtractionJsonPrompt } from '../prompts/extract.js';
+import { buildTweakablePrompt } from '../prompts/tweakable.js';
 import type {
   CritiqueInput,
   CritiqueResult,
@@ -9,8 +10,15 @@ import type {
   GenerationResult,
   LlmProvider,
   TokenUsage,
+  TweakableResult,
 } from './types.js';
-import { buildGenerationTurns, normalizeDesignSystemDraft, parseGenerationResponse } from './types.js';
+import {
+  buildGenerationTurns,
+  formatSourceFiles,
+  normalizeDesignSystemDraft,
+  parseGenerationResponse,
+  parseTweakableResponse,
+} from './types.js';
 
 export interface OpenRouterOptions {
   apiKey: string;
@@ -98,6 +106,20 @@ export class OpenRouterProvider implements LlmProvider {
     const { text, usage } = await this.chat(this.models.generator, messages, 32000);
     if (onChunk) onChunk(text);
     return { ...parseGenerationResponse(text), usage };
+  }
+
+  async makeTweakable(source: Record<string, string>): Promise<TweakableResult> {
+    const { text, usage } = await this.chat(
+      this.models.generator,
+      [
+        {
+          role: 'user',
+          content: `Current version of the design:\n\n${formatSourceFiles(source)}\n\n${buildTweakablePrompt()}`,
+        },
+      ],
+      32000,
+    );
+    return { ...parseTweakableResponse(text), usage };
   }
 
   async extractDesignSystem(source: string): Promise<ExtractionResult> {

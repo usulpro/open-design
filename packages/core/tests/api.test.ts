@@ -183,6 +183,31 @@ describe('HTTP API', () => {
     expect((await app.request(`/api/projects/${project.id}/artifacts/rev-9999/export/source`)).status).toBe(404);
   });
 
+  it('make-tweakable creates a parameterized revision with a slider schema', async () => {
+    const project = (await json(
+      await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'Tweaks' }) }),
+    )) as Project;
+    const generated = await app.request(`/api/projects/${project.id}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'A perfect tweakable page' }),
+    });
+    await generated.text();
+
+    const res = await app.request(`/api/projects/${project.id}/artifacts/rev-0001/tweaks`, { method: 'POST' });
+    expect(res.status).toBe(201);
+    const artifact = (await json(res)) as Artifact;
+    expect(artifact.id).toBe('rev-0002');
+    expect(artifact.tweaks).toHaveLength(2);
+    expect(artifact.tweaks![0]).toMatchObject({ name: '--tweak-accent', type: 'color' });
+    expect(artifact.tweaks![1]).toMatchObject({ name: '--tweak-section-gap', type: 'range', unit: 'rem' });
+    // Source got parameterized: variables referenced and defined.
+    expect(artifact.source['src/App.tsx']).toContain('var(--tweak-accent)');
+    expect(artifact.source['src/index.css']).toContain('--tweak-accent:');
+
+    expect((await app.request(`/api/projects/${project.id}/artifacts/rev-9999/tweaks`, { method: 'POST' })).status).toBe(404);
+  });
+
   it('extracts a design system from pasted CSS with exact values', async () => {
     const project = (await json(
       await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'Extract' }) }),

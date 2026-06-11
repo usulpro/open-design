@@ -111,7 +111,13 @@ export class ProjectStore {
 
   async saveArtifact(
     projectId: string,
-    data: { html: string; title: string; iterations: Artifact['iterations']; source: Artifact['source'] },
+    data: {
+      html: string;
+      title: string;
+      iterations: Artifact['iterations'];
+      source: Artifact['source'];
+      tweaks?: Artifact['tweaks'];
+    },
   ): Promise<Artifact> {
     const existing = await this.listArtifacts(projectId);
     const revision = (existing.at(-1)?.revision ?? 0) + 1;
@@ -125,6 +131,7 @@ export class ProjectStore {
       title: data.title,
       createdAt: new Date().toISOString(),
       iterations: data.iterations,
+      tweaks: data.tweaks,
     };
     const dir = path.join(this.projectDir(projectId), 'artifacts');
     await fs.mkdir(dir, { recursive: true });

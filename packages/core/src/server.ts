@@ -69,6 +69,26 @@ export function createApp({ config, store, provider, builder, renderer, runLog }
     return artifact ? c.json(artifact) : c.json({ error: 'Not found' }, 404);
   });
 
+  /** "Make tweakable": parameterize a revision via CSS variables → new revision with a slider schema. */
+  app.post('/api/projects/:id/artifacts/:artifactId/tweaks', async (c) => {
+    const projectId = c.req.param('id');
+    const artifact = await store.getArtifact(projectId, c.req.param('artifactId'));
+    if (!artifact) return c.json({ error: 'Not found' }, 404);
+    const { files, tweaks } = await provider.makeTweakable(artifact.source);
+    const built = await builder.build(files);
+    if (!built.ok) {
+      return c.json({ error: `Tweakable pass failed to build: ${built.errors.join('; ')}` }, 502);
+    }
+    const next = await store.saveArtifact(projectId, {
+      html: built.html,
+      title: `${artifact.title} (tweakable)`,
+      iterations: [],
+      source: files,
+      tweaks,
+    });
+    return c.json(next, 201);
+  });
+
   app.get('/api/projects/:id/artifacts/:artifactId/export/html', async (c) => {
     const artifact = await store.getArtifact(c.req.param('id'), c.req.param('artifactId'));
     if (!artifact) return c.json({ error: 'Not found' }, 404);

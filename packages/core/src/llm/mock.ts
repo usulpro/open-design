@@ -5,6 +5,7 @@ import type {
   GenerationContext,
   GenerationResult,
   LlmProvider,
+  TweakableResult,
 } from './types.js';
 
 /**
@@ -99,6 +100,28 @@ export class MockProvider implements LlmProvider {
       colors,
       typography: { heading: fonts[0] ?? '', body: fonts[1] ?? fonts[0] ?? '' },
       rules: 'Extracted by the mock provider: exact values lifted from the pasted source.',
+    };
+  }
+
+  /**
+   * Deterministic "make tweakable": lifts the first hex color used in App.tsx
+   * into --tweak-accent and exposes a spacing variable — visually identical at
+   * the initial values, exactly like the real pass must be.
+   */
+  async makeTweakable(source: Record<string, string>): Promise<TweakableResult> {
+    const files = { ...source };
+    const app = files['src/App.tsx'] ?? '';
+    const accent = app.match(/#[0-9a-fA-F]{6}\b/)?.[0] ?? '#1f5f4a';
+    files['src/App.tsx'] = app.split(`'${accent}'`).join("'var(--tweak-accent)'");
+    files['src/index.css'] =
+      (files['src/index.css'] ?? '@import "tailwindcss";\n') +
+      `\n:root { --tweak-accent: ${accent}; --tweak-section-gap: 1.5rem; }\nmain > section { gap: var(--tweak-section-gap); }\n`;
+    return {
+      files,
+      tweaks: [
+        { name: '--tweak-accent', label: 'Accent color', type: 'color', value: accent },
+        { name: '--tweak-section-gap', label: 'Section spacing', type: 'range', value: '1.5rem', min: 0.5, max: 4, step: 0.25, unit: 'rem' },
+      ],
     };
   }
 

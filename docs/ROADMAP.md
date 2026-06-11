@@ -36,7 +36,7 @@ Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
 
 ## Phase 4 — Tweak sliders ("Make tweakable")
 
-- [ ] "Make tweakable" pipeline pass: parameterize the current artifact via CSS variables + emit a slider schema (JSON) alongside the revision. Gates: T, VM.
+- [x] "Make tweakable" pipeline pass: parameterize the current artifact via CSS variables + emit a slider schema (JSON) alongside the revision. Gates: T, VM. *(2026-06-11: POST …/artifacts/:aid/tweaks → new revision with Artifact.tweaks; makeTweakable on all providers; tweaks.json fence contract)*
 - [ ] Slider panel in the workspace; slider changes patch CSS variables live in the iframe (no regeneration), "apply" persists a revision. Gates: T, E, VV.
 
 ## Phase 5 — Conversational polish

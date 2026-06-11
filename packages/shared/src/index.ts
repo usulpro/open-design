@@ -28,6 +28,24 @@ export interface Artifact {
   createdAt: string;
   /** Critique trail from the evaluator loop. */
   iterations: IterationRecord[];
+  /** Tweak sliders schema ("Make tweakable"): CSS variables exposed as controls. */
+  tweaks?: TweakParam[];
+}
+
+/** One tweakable parameter — a CSS custom property surfaced as a UI control. */
+export interface TweakParam {
+  /** CSS variable name, e.g. "--tweak-accent". */
+  name: string;
+  label: string;
+  type: 'color' | 'range';
+  /** Current value, e.g. "#1f5f4a" or "1.5rem". */
+  value: string;
+  /** range-only */
+  min?: number;
+  max?: number;
+  step?: number;
+  /** Unit appended to range values, e.g. "rem", "px". */
+  unit?: string;
 }
 
 /** A single pass of the generator→render→screenshot→critique loop. */

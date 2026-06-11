@@ -1,4 +1,4 @@
-import type { ChatMessage, Critique, DesignSystem } from '@open-design/shared';
+import type { ChatMessage, Critique, DesignSystem, TweakParam } from '@open-design/shared';
 
 /** Everything the generator needs for one pass. */
 export interface GenerationContext {
@@ -36,6 +36,13 @@ export type CritiqueResult = Critique & { usage?: TokenUsage };
 export type DesignSystemDraft = Omit<DesignSystem, 'id' | 'createdAt'>;
 export type ExtractionResult = DesignSystemDraft & { usage?: TokenUsage };
 
+/** "Make tweakable" output: parameterized source + the slider schema. */
+export interface TweakableResult {
+  files: Record<string, string>;
+  tweaks: TweakParam[];
+  usage?: TokenUsage;
+}
+
 export interface CritiqueInput {
   brief: string;
   html: string;
@@ -53,6 +60,8 @@ export interface LlmProvider {
   critique(input: CritiqueInput): Promise<CritiqueResult>;
   /** Lift a design-system manifest from pasted CSS / tokens (exact values only). */
   extractDesignSystem(source: string): Promise<ExtractionResult>;
+  /** Parameterize an artifact's source via CSS variables + emit a slider schema. */
+  makeTweakable(source: Record<string, string>): Promise<TweakableResult>;
 }
 
 /**
@@ -133,6 +142,35 @@ export function normalizeDesignSystemDraft(raw: Partial<DesignSystemDraft> | nul
     },
     rules: String(raw?.rules ?? '').trim(),
   };
+}
+
+/** Parse a make-tweakable reply: file fences + a trailing `json tweaks.json` fence. */
+export function parseTweakableResponse(raw: string): Omit<TweakableResult, 'usage'> {
+  const { files } = parseGenerationResponse(raw);
+  const tweaksJson = files['tweaks.json'];
+  delete files['tweaks.json'];
+  if (!tweaksJson) throw new Error('Make-tweakable response missing the tweaks.json fence');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(tweaksJson);
+  } catch {
+    throw new Error('tweaks.json failed to parse');
+  }
+  if (!Array.isArray(parsed)) throw new Error('tweaks.json must be an array');
+  const tweaks: TweakParam[] = parsed
+    .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === 'object')
+    .map((t) => ({
+      name: String(t.name ?? ''),
+      label: String(t.label ?? t.name ?? ''),
+      type: t.type === 'color' ? ('color' as const) : ('range' as const),
+      value: String(t.value ?? ''),
+      min: typeof t.min === 'number' ? t.min : undefined,
+      max: typeof t.max === 'number' ? t.max : undefined,
+      step: typeof t.step === 'number' ? t.step : undefined,
+      unit: typeof t.unit === 'string' ? t.unit : undefined,
+    }))
+    .filter((t) => t.name.startsWith('--') && t.value);
+  return { files, tweaks };
 }
 
 /** Render source files as path-annotated fences (the same shape the model emits). */

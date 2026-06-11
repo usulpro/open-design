@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { buildBuildErrorFollowup, buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
 import { buildCritiquePrompt, critiqueToolSchema } from '../prompts/critique.js';
 import { buildExtractionPrompt, extractToolSchema } from '../prompts/extract.js';
+import { buildTweakablePrompt } from '../prompts/tweakable.js';
 import type {
   CritiqueInput,
   CritiqueResult,
@@ -9,8 +10,15 @@ import type {
   GenerationContext,
   GenerationResult,
   LlmProvider,
+  TweakableResult,
 } from './types.js';
-import { buildGenerationTurns, normalizeDesignSystemDraft, parseGenerationResponse } from './types.js';
+import {
+  buildGenerationTurns,
+  formatSourceFiles,
+  normalizeDesignSystemDraft,
+  parseGenerationResponse,
+  parseTweakableResponse,
+} from './types.js';
 
 export class AnthropicProvider implements LlmProvider {
   readonly name = 'anthropic';
@@ -44,6 +52,27 @@ export class AnthropicProvider implements LlmProvider {
     return {
       ...parseGenerationResponse(raw),
       usage: { inputTokens: final.usage.input_tokens, outputTokens: final.usage.output_tokens },
+    };
+  }
+
+  async makeTweakable(source: Record<string, string>): Promise<TweakableResult> {
+    const response = await this.client.messages.create({
+      model: this.models.generator,
+      max_tokens: 32000,
+      messages: [
+        {
+          role: 'user',
+          content: `Current version of the design:\n\n${formatSourceFiles(source)}\n\n${buildTweakablePrompt()}`,
+        },
+      ],
+    });
+    const raw = response.content
+      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+      .map((b) => b.text)
+      .join('');
+    return {
+      ...parseTweakableResponse(raw),
+      usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens },
     };
   }
 
