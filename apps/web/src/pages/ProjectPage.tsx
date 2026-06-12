@@ -24,7 +24,9 @@ export default function ProjectPage() {
   const [selection, setSelection] = useState<ElementSelection | null>(null);
   const [tweaks, setTweaks] = useState<TweakParam[] | null>(null);
   const [tweakValues, setTweakValues] = useState<Record<string, string>>({});
+  const [quiz, setQuiz] = useState<{ prompt: string; questions: string[] } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const lastPromptRef = useRef('');
 
   /** Switch the canvas to an artifact, syncing the tweaks panel with its schema. */
   const showArtifact = useCallback((artifact: Pick<Artifact, 'id' | 'html' | 'tweaks'>) => {
@@ -76,6 +78,10 @@ export default function ProjectPage() {
             : `Reviewer: ${event.critique.score}/10, ${event.critique.issues.length} issue(s) — fixing`,
         );
         break;
+      case 'quiz':
+        setQuiz({ prompt: lastPromptRef.current, questions: event.questions });
+        setStatus(null);
+        break;
       case 'done':
         setMessages((prev) => [...prev, event.message]);
         setArtifacts((prev) => [...prev, event.artifact]);
@@ -89,30 +95,59 @@ export default function ProjectPage() {
     }
   }, []);
 
-  async function onSend(prompt: string) {
+  async function runGeneration(
+    prompt: string,
+    opts: {
+      target?: ElementSelection;
+      answers?: Array<{ question: string; answer: string }>;
+      optimisticContent: string;
+    },
+  ) {
     if (!projectId || busy) return;
     setBusy(true);
     setError(null);
-    const target = selection ?? undefined;
     const optimistic: ChatMessage = {
       id: `local-${Date.now()}`,
       projectId,
       role: 'user',
-      content: target ? `📍 ${target.selector}: ${prompt}` : prompt,
+      content: opts.optimisticContent,
       createdAt: new Date().toISOString(),
     };
     setMessages((prev) => [...prev, optimistic]);
-    setSelection(null);
-    setCommentMode(false);
     abortRef.current = new AbortController();
     try {
-      await generate(projectId, prompt, onEvent, { signal: abortRef.current.signal, target });
+      await generate(projectId, prompt, onEvent, {
+        signal: abortRef.current.signal,
+        target: opts.target,
+        answers: opts.answers,
+      });
     } catch (err) {
       if ((err as Error).name !== 'AbortError') setError((err as Error).message);
     } finally {
       setBusy(false);
       setStatus(null);
     }
+  }
+
+  async function onSend(prompt: string) {
+    lastPromptRef.current = prompt;
+    const target = selection ?? undefined;
+    setSelection(null);
+    setCommentMode(false);
+    await runGeneration(prompt, {
+      target,
+      optimisticContent: target ? `📍 ${target.selector}: ${prompt}` : prompt,
+    });
+  }
+
+  async function onAnswerQuiz(answers: Array<{ question: string; answer: string }>) {
+    if (!quiz) return;
+    const { prompt } = quiz;
+    setQuiz(null);
+    await runGeneration(prompt, {
+      answers,
+      optimisticContent: answers.map((a) => `${a.question} → ${a.answer}`).join('\n'),
+    });
   }
 
   async function showRevision(artifactId: string) {
@@ -220,6 +255,8 @@ export default function ProjectPage() {
           onSend={onSend}
           selection={selection}
           onClearSelection={() => setSelection(null)}
+          quiz={quiz?.questions ?? null}
+          onAnswerQuiz={onAnswerQuiz}
         />
         <div className="flex min-w-0 flex-1 flex-col">
           {tweaks && tweaks.length > 0 && (

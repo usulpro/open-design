@@ -62,6 +62,8 @@ export interface LlmProvider {
   extractDesignSystem(source: string): Promise<ExtractionResult>;
   /** Parameterize an artifact's source via CSS variables + emit a slider schema. */
   makeTweakable(source: Record<string, string>): Promise<TweakableResult>;
+  /** Clarifying-question quiz before the first generation. null = brief is specific enough. */
+  clarify(brief: string): Promise<string[] | null>;
 }
 
 /**

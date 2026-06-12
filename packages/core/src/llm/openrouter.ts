@@ -1,6 +1,7 @@
 import { buildBuildErrorFollowup, buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
 import { buildCritiqueJsonPrompt } from '../prompts/critique.js';
 import { buildExtractionJsonPrompt } from '../prompts/extract.js';
+import { buildClarifyPrompt, parseClarifyResponse } from '../prompts/clarify.js';
 import { buildTweakablePrompt } from '../prompts/tweakable.js';
 import type {
   CritiqueInput,
@@ -120,6 +121,11 @@ export class OpenRouterProvider implements LlmProvider {
       32000,
     );
     return { ...parseTweakableResponse(text), usage };
+  }
+
+  async clarify(brief: string): Promise<string[] | null> {
+    const { text } = await this.chat(this.models.generator, [{ role: 'user', content: buildClarifyPrompt(brief) }], 500);
+    return parseClarifyResponse(text);
   }
 
   async extractDesignSystem(source: string): Promise<ExtractionResult> {

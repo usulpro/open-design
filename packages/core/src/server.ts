@@ -184,9 +184,18 @@ export function createApp({ config, store, provider, builder, renderer, runLog }
       body.target && typeof body.target.selector === 'string' && body.target.selector
         ? { selector: body.target.selector, text: typeof body.target.text === 'string' ? body.target.text : undefined }
         : undefined;
+    const answers = Array.isArray(body.answers)
+      ? body.answers
+          .filter((a) => a && typeof a.question === 'string' && typeof a.answer === 'string')
+          .map((a) => ({ question: a.question, answer: a.answer }))
+      : undefined;
 
     return streamSSE(c, async (stream) => {
-      const events = runPipeline({ config, provider, builder, renderer, store, runLog }, projectId, body.prompt, target);
+      const events = runPipeline(
+        { config, provider, builder, renderer, store, runLog },
+        projectId,
+        { prompt: body.prompt, target, answers },
+      );
       for await (const event of events) {
         await stream.writeSSE({ event: event.type, data: JSON.stringify(event) });
       }

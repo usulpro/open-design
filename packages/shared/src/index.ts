@@ -100,6 +100,8 @@ export type GenerateEvent =
   | { type: 'iteration'; iteration: IterationRecord }
   | { type: 'html'; html: string; partial: boolean }
   | { type: 'critique'; critique: Critique }
+  /** Clarifying-question quiz: answer and re-send the prompt with `answers`. */
+  | { type: 'quiz'; questions: string[] }
   | { type: 'done'; artifact: Artifact; message: ChatMessage }
   | { type: 'error'; error: string };
 
@@ -113,4 +115,6 @@ export interface GenerateRequest {
     /** Text content of the element when selected — disambiguation for the model. */
     text?: string;
   };
+  /** Answers to a previously streamed quiz — enrich the brief and skip re-quizzing. */
+  answers?: Array<{ question: string; answer: string }>;
 }

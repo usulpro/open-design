@@ -103,6 +103,12 @@ export class MockProvider implements LlmProvider {
     };
   }
 
+  /** Deterministic quiz: only "vague" briefs trigger clarifying questions. */
+  async clarify(brief: string): Promise<string[] | null> {
+    if (!/vague/i.test(brief)) return null;
+    return ['Who is the primary audience?', 'Light and airy, or dark and bold?'];
+  }
+
   /**
    * Deterministic "make tweakable": lifts the first hex color used in App.tsx
    * into --tweak-accent and exposes a spacing variable — visually identical at

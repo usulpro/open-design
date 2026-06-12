@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { buildBuildErrorFollowup, buildConsoleErrorFollowup, buildCritiqueFollowup, buildSystemPrompt } from '../prompts/system.js';
 import { buildCritiquePrompt, critiqueToolSchema } from '../prompts/critique.js';
 import { buildExtractionPrompt, extractToolSchema } from '../prompts/extract.js';
+import { buildClarifyPrompt, parseClarifyResponse } from '../prompts/clarify.js';
 import { buildTweakablePrompt } from '../prompts/tweakable.js';
 import type {
   CritiqueInput,
@@ -74,6 +75,19 @@ export class AnthropicProvider implements LlmProvider {
       ...parseTweakableResponse(raw),
       usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens },
     };
+  }
+
+  async clarify(brief: string): Promise<string[] | null> {
+    const response = await this.client.messages.create({
+      model: this.models.generator,
+      max_tokens: 500,
+      messages: [{ role: 'user', content: buildClarifyPrompt(brief) }],
+    });
+    const text = response.content
+      .filter((b): b is Anthropic.TextBlock => b.type === 'text')
+      .map((b) => b.text)
+      .join('');
+    return parseClarifyResponse(text);
   }
 
   async extractDesignSystem(source: string): Promise<ExtractionResult> {

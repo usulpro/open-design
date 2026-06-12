@@ -186,6 +186,25 @@ test.describe('Open Design workspace', () => {
     );
   });
 
+  test('vague first brief triggers the clarifying quiz, answers lead to a design', async ({ page, request }) => {
+    const project = await (await request.post('/api/projects', { data: { name: 'Quiz UI' } })).json();
+    await page.goto(`/p/${project.id}`);
+
+    await page.getByLabel('Design prompt').fill('a vague perfect landing page');
+    await page.getByRole('button', { name: 'Generate' }).click();
+
+    const quizForm = page.getByTestId('quiz-form');
+    await expect(quizForm).toBeVisible();
+    await quizForm.getByLabel('Who is the primary audience?').fill('Indie bakers');
+    await quizForm.getByLabel('Light and airy, or dark and bold?').fill('Light');
+    await quizForm.getByRole('button', { name: 'Send answers' }).click();
+
+    const canvas = page.frameLocator('[data-testid="design-canvas"]');
+    await expect(canvas.getByText('Open Design mock artifact')).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByTestId('quiz-form')).not.toBeVisible();
+    await expect(page.getByLabel('Revision')).toHaveValue('rev-0001');
+  });
+
   test('projects are isolated by route', async ({ page, request }) => {
     const a = await (await request.post('/api/projects', { data: { name: 'Project A' } })).json();
     const b = await (await request.post('/api/projects', { data: { name: 'Project B' } })).json();

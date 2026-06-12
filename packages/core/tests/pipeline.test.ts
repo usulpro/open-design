@@ -123,9 +123,12 @@ describe('runPipeline (mock provider + fake builder/renderer)', () => {
     const before = await store.getLatestArtifact(project.id);
 
     const events = await collect(
-      runPipeline(deps(), project.id, 'set text to Checkout', {
-        selector: '#root > main > section > section:nth-of-type(2) button',
-        text: 'Save changes',
+      runPipeline(deps(), project.id, {
+        prompt: 'set text to Checkout',
+        target: {
+          selector: '#root > main > section > section:nth-of-type(2) button',
+          text: 'Save changes',
+        },
       }),
     );
     const done = events.at(-1);
@@ -189,6 +192,42 @@ describe('runPipeline (mock provider + fake builder/renderer)', () => {
 
     const events = await collect(runPipeline(deps({ provider }), project.id, 'anything'));
     expect(events.at(-1)).toMatchObject({ type: 'error', error: expect.stringContaining('failed to build') });
+  });
+
+  it('asks a clarifying quiz for vague first briefs, then designs with answers', async () => {
+    const project = await store.createProject('Quiz');
+
+    const quizEvents = await collect(runPipeline(deps(), project.id, 'a vague landing page'));
+    expect(quizEvents).toEqual([
+      { type: 'quiz', questions: ['Who is the primary audience?', 'Light and airy, or dark and bold?'] },
+    ]);
+    // The quiz is part of the chat history; no artifact yet.
+    expect((await store.getMessages(project.id)).at(-1)?.content).toContain('Who is the primary audience?');
+    expect(await store.getLatestArtifact(project.id)).toBeNull();
+
+    const events = await collect(
+      runPipeline(deps(), project.id, {
+        prompt: 'a vague landing page',
+        answers: [
+          { question: 'Who is the primary audience?', answer: 'Indie bakers' },
+          { question: 'Light and airy, or dark and bold?', answer: 'Light' },
+        ],
+      }),
+    );
+    const done = events.at(-1);
+    expect(done?.type).toBe('done');
+    // The enriched brief reached the generator and the stored history.
+    const messages = await store.getMessages(project.id);
+    expect(messages.at(-2)?.content).toContain('Clarifications from the user');
+    expect(messages.at(-2)?.content).toContain('Indie bakers');
+  });
+
+  it('never quizzes on follow-up generations', async () => {
+    const project = await store.createProject('No re-quiz');
+    await collect(runPipeline(deps(), project.id, 'a perfect first page'));
+    const events = await collect(runPipeline(deps(), project.id, 'now make it vague and moody'));
+    expect(events.some((e) => e.type === 'quiz')).toBe(false);
+    expect(events.at(-1)?.type).toBe('done');
   });
 
   it('emits an error event for an unknown project', async () => {

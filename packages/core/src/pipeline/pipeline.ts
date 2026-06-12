@@ -25,13 +25,20 @@ export interface PipelineDeps {
  *   5. verifier loop (`fork_verifier_agent`): screenshot → axe → vision critique
  *   6. persist artifact + messages + run telemetry, emitting GenerateEvent throughout.
  */
+export interface GenerateRequestOptions {
+  prompt: string;
+  target?: { selector: string; text?: string };
+  answers?: Array<{ question: string; answer: string }>;
+}
+
 export async function* runPipeline(
   deps: PipelineDeps,
   projectId: string,
-  prompt: string,
-  target?: { selector: string; text?: string },
+  request: string | GenerateRequestOptions,
 ): AsyncGenerator<GenerateEvent> {
   const { config, provider, builder, renderer, store, runLog } = deps;
+  const { prompt: rawPrompt, target, answers } = typeof request === 'string' ? { prompt: request } : request;
+  let prompt = rawPrompt;
 
   const project = await store.getProject(projectId);
   if (!project) {
@@ -44,6 +51,29 @@ export async function* runPipeline(
     prompt = `Change ONLY the element matching CSS selector "${target.selector}"${
       target.text ? ` (current text: "${target.text}")` : ''
     }. Requested change: ${prompt}\nMake a minimal targeted edit; leave every other element untouched.`;
+  }
+
+  // Quiz answers enrich the brief (and suppress re-quizzing).
+  if (answers?.length) {
+    prompt = `${prompt}\n\nClarifications from the user:\n${answers
+      .map((a) => `- ${a.question} → ${a.answer}`)
+      .join('\n')}`;
+  }
+
+  // Clarifying-question quiz (clone of `questions_v2`): only before the FIRST
+  // generation, never for targeted edits or answered briefs. A quiz ends the
+  // stream — the client re-sends the prompt with answers.
+  if (!target && !answers?.length && !(await store.getLatestArtifact(projectId))) {
+    const questions = await provider.clarify(prompt).catch(() => null);
+    if (questions?.length) {
+      await store.appendMessage(projectId, { role: 'user', content: prompt });
+      await store.appendMessage(projectId, {
+        role: 'assistant',
+        content: `Before I design this, a couple of questions:\n${questions.map((q, i) => `${i + 1}. ${q}`).join('\n')}`,
+      });
+      yield { type: 'quiz', questions };
+      return;
+    }
   }
 
   const startedAt = Date.now();

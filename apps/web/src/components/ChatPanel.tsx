@@ -11,10 +11,24 @@ interface Props {
   /** Element picked on the canvas in comment mode — shown as a chip above the input. */
   selection?: ElementSelection | null;
   onClearSelection?: () => void;
+  /** Pending clarifying-question quiz — rendered as a small form in the thread. */
+  quiz?: string[] | null;
+  onAnswerQuiz?: (answers: Array<{ question: string; answer: string }>) => void;
 }
 
-export default function ChatPanel({ messages, status, busy, error, onSend, selection, onClearSelection }: Props) {
+export default function ChatPanel({
+  messages,
+  status,
+  busy,
+  error,
+  onSend,
+  selection,
+  onClearSelection,
+  quiz,
+  onAnswerQuiz,
+}: Props) {
   const [draft, setDraft] = useState('');
+  const [quizAnswers, setQuizAnswers] = useState<string[]>([]);
 
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -44,6 +58,44 @@ export default function ChatPanel({ messages, status, busy, error, onSend, selec
             <p className="mt-1 whitespace-pre-wrap text-sm">{message.content}</p>
           </article>
         ))}
+        {quiz && quiz.length > 0 && (
+          <form
+            data-testid="quiz-form"
+            className="space-y-2 border p-3"
+            style={{ borderColor: 'var(--od-accent)' }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              onAnswerQuiz?.(quiz.map((question, i) => ({ question, answer: quizAnswers[i]?.trim() || '—' })));
+              setQuizAnswers([]);
+            }}
+          >
+            {quiz.map((question, i) => (
+              <label key={question} className="flex flex-col gap-1 text-sm">
+                {question}
+                <input
+                  value={quizAnswers[i] ?? ''}
+                  onChange={(e) =>
+                    setQuizAnswers((prev) => {
+                      const next = [...prev];
+                      next[i] = e.target.value;
+                      return next;
+                    })
+                  }
+                  className="border bg-transparent px-2 py-1"
+                  style={{ borderColor: 'var(--od-border)' }}
+                />
+              </label>
+            ))}
+            <button
+              type="submit"
+              disabled={busy}
+              className="px-3 py-1 font-semibold text-black disabled:opacity-40"
+              style={{ background: 'var(--od-accent)' }}
+            >
+              Send answers
+            </button>
+          </form>
+        )}
         {status && (
           <p role="status" className="text-sm italic" style={{ color: 'var(--od-accent)' }}>
             {status}
