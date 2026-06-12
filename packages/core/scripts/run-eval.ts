@@ -97,7 +97,12 @@ async function main() {
           const started = Date.now();
           const project = await store.createProject(`eval-${brief.id}-${r}`);
           let failed: string | null = null;
-          for await (const event of runPipeline({ config, provider, builder, renderer, store, runLog }, project.id, brief.brief)) {
+          // skipQuiz: an eval cell must always produce an artifact, never a quiz.
+          for await (const event of runPipeline(
+            { config, provider, builder, renderer, store, runLog },
+            project.id,
+            { prompt: brief.brief, skipQuiz: true },
+          )) {
             if (event.type === 'error') failed = event.error;
           }
           const record = (await runLog.readAll()).at(-1)!;

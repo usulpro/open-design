@@ -226,6 +226,13 @@ describe('runPipeline (mock provider + fake builder/renderer)', () => {
     expect(messages.at(-2)?.content).toContain('Indie bakers');
   });
 
+  it('skipQuiz suppresses the quiz even for vague first briefs (eval mode)', async () => {
+    const project = await store.createProject('Skip quiz');
+    const events = await collect(runPipeline(deps(), project.id, { prompt: 'a vague perfect page', skipQuiz: true }));
+    expect(events.some((e) => e.type === 'quiz')).toBe(false);
+    expect(events.at(-1)?.type).toBe('done');
+  });
+
   it('never quizzes on follow-up generations', async () => {
     const project = await store.createProject('No re-quiz');
     await collect(runPipeline(deps(), project.id, 'a perfect first page'));

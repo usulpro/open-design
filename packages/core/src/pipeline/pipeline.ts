@@ -29,6 +29,8 @@ export interface GenerateRequestOptions {
   prompt: string;
   target?: { selector: string; text?: string };
   answers?: Array<{ question: string; answer: string }>;
+  /** Suppress the clarifying quiz (evals/automation must always produce an artifact). */
+  skipQuiz?: boolean;
 }
 
 export async function* runPipeline(
@@ -37,7 +39,7 @@ export async function* runPipeline(
   request: string | GenerateRequestOptions,
 ): AsyncGenerator<GenerateEvent> {
   const { config, provider, builder, renderer, store, runLog } = deps;
-  const { prompt: rawPrompt, target, answers } = typeof request === 'string' ? { prompt: request } : request;
+  const { prompt: rawPrompt, target, answers, skipQuiz } = typeof request === 'string' ? { prompt: request } : request;
   let prompt = rawPrompt;
 
   const project = await store.getProject(projectId);
@@ -63,7 +65,7 @@ export async function* runPipeline(
   // Clarifying-question quiz (clone of `questions_v2`): only before the FIRST
   // generation, never for targeted edits or answered briefs. A quiz ends the
   // stream — the client re-sends the prompt with answers.
-  if (!target && !answers?.length && !(await store.getLatestArtifact(projectId))) {
+  if (!skipQuiz && !target && !answers?.length && !(await store.getLatestArtifact(projectId))) {
     const questions = await provider.clarify(prompt).catch(() => null);
     if (questions?.length) {
       await store.appendMessage(projectId, { role: 'user', content: prompt });
