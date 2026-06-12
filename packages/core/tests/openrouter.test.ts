@@ -112,6 +112,48 @@ describe('OpenRouterProvider', () => {
     expect(ds).toMatchObject({ name: 'Acme', colors: { accent: '#0a2540' }, rules: '8px spacing scale.' });
   });
 
+  it('retries the critique once when the critic replies in prose (no JSON)', async () => {
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => {
+      calls++;
+      const content =
+        calls === 1
+          ? 'I will review the design based on the provided criteria. The hierarchy is fine overall.'
+          : '{"score": 7, "accept": false, "issues": ["x"], "summary": "converted"}';
+      return new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 });
+    });
+    const provider = new OpenRouterProvider({
+      apiKey: 'k',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      generatorModel: 'm',
+      criticModel: 'm',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    const verdict = await provider.critique({
+      brief: 'x',
+      html: '<!DOCTYPE html>',
+      screenshots: { desktop: Buffer.from('d'), mobile: Buffer.from('m') },
+      axeViolations: [],
+      iteration: 0,
+    });
+    expect(calls).toBe(2);
+    expect(verdict).toMatchObject({ score: 7, summary: 'converted' });
+  });
+
+  it('reports a clean error on a truncated 200 body instead of a bare SyntaxError', async () => {
+    const fetchImpl = vi.fn(async () => new Response('{"choices":[{"mess', { status: 200 }));
+    const provider = new OpenRouterProvider({
+      apiKey: 'k',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      generatorModel: 'm',
+      criticModel: 'm',
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    });
+    await expect(provider.generateHtml({ brief: 'x', history: [], designSystem: null })).rejects.toThrow(
+      /non-JSON body/,
+    );
+  });
+
   it('surfaces API errors with model context', async () => {
     const fetchImpl = vi.fn(async () => new Response('{"error":"No endpoints found"}', { status: 404 }));
     const provider = new OpenRouterProvider({

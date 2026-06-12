@@ -234,6 +234,16 @@ describe('runPipeline (mock provider + fake builder/renderer)', () => {
     expect(events.at(-1)?.type).toBe('done');
   });
 
+  it('survives an instantly-rejecting provider with an error event (no unhandledRejection)', async () => {
+    const project = await store.createProject('Reject');
+    const provider = new MockProvider();
+    provider.generateHtml = async () => {
+      throw new Error('upstream exploded');
+    };
+    const events = await collect(runPipeline(deps({ provider }), project.id, 'a perfect page'));
+    expect(events.at(-1)).toMatchObject({ type: 'error', error: expect.stringContaining('upstream exploded') });
+  });
+
   it('emits an error event for an unknown project', async () => {
     const events = await collect(runPipeline(deps(), 'missing12345', 'x'));
     expect(events).toEqual([{ type: 'error', error: expect.stringContaining('not found') }]);

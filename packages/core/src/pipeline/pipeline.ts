@@ -111,10 +111,16 @@ export async function* runPipeline(
   const generate = async function* (ctx: GenerationContext): AsyncGenerator<GenerateEvent, GenerationResult> {
     let chars = 0;
     let settled = false;
-    const promise = provider
+    // Settle into a value, never a rejection: the promise sits unawaited while
+    // we poll, and a bare rejection there kills the process (unhandledRejection).
+    const promise: Promise<{ ok: true; result: GenerationResult } | { ok: false; err: unknown }> = provider
       .generateHtml(ctx, (text) => {
         chars += text.length;
       })
+      .then(
+        (result) => ({ ok: true as const, result }),
+        (err: unknown) => ({ ok: false as const, err }),
+      )
       .finally(() => {
         settled = true;
       });
@@ -122,11 +128,12 @@ export async function* runPipeline(
       await new Promise((resolve) => setTimeout(resolve, 400));
       if (!settled) yield { type: 'status', message: `Writing code… ${(chars / 1000).toFixed(1)}k chars` };
     }
-    const result = await promise;
+    const outcome = await promise;
+    if (!outcome.ok) throw outcome.err instanceof Error ? outcome.err : new Error(String(outcome.err));
     metrics.generationCalls++;
-    countUsage(result);
+    countUsage(outcome.result);
     if (chars > 0) yield { type: 'status', message: `Writing code… done (${(chars / 1000).toFixed(1)}k chars)` };
-    return result;
+    return outcome.result;
   };
 
   await store.appendMessage(projectId, { role: 'user', content: prompt });

@@ -84,7 +84,15 @@ export class OpenRouterProvider implements LlmProvider {
       const body = await res.text().catch(() => '');
       throw new Error(`OpenRouter request failed (${res.status}) for model ${model}: ${body.slice(0, 500)}`);
     }
-    const data = (await res.json()) as ChatResponse;
+    // Gateways occasionally return 200 with a truncated/empty body — surface it
+    // as a normal error instead of a bare JSON SyntaxError.
+    const rawBody = await res.text().catch(() => '');
+    let data: ChatResponse;
+    try {
+      data = JSON.parse(rawBody) as ChatResponse;
+    } catch {
+      throw new Error(`OpenRouter returned a non-JSON body for model ${model}: ${rawBody.slice(0, 200)}`);
+    }
     const text = data.choices?.[0]?.message?.content;
     if (typeof text !== 'string' || !text) {
       throw new Error(`OpenRouter returned an empty completion for model ${model}`);
@@ -162,8 +170,32 @@ export class OpenRouterProvider implements LlmProvider {
       },
     ];
     const { text, usage } = await this.chat(this.models.critic, messages, 2000);
-    const verdict = extractCritiqueJson(text);
-    return { ...verdict, usage };
+    try {
+      return { ...extractCritiqueJson(text), usage };
+    } catch {
+      // Catalog critics sometimes reply in prose despite instructions — one
+      // stern retry asking to convert their own assessment to the JSON shape.
+      const retry = await this.chat(
+        this.models.critic,
+        [
+          ...messages,
+          { role: 'assistant', content: text },
+          {
+            role: 'user',
+            content:
+              'Convert your assessment above into ONLY the JSON object: {"score": <number 1-10>, "accept": <boolean>, "issues": [<strings>], "summary": "<one paragraph>"}. No other text.',
+          },
+        ],
+        1000,
+      );
+      const verdict = extractCritiqueJson(retry.text);
+      return {
+        ...verdict,
+        usage: usage && retry.usage
+          ? { inputTokens: usage.inputTokens + retry.usage.inputTokens, outputTokens: usage.outputTokens + retry.usage.outputTokens }
+          : usage ?? retry.usage,
+      };
+    }
   }
 }
 
