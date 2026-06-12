@@ -28,6 +28,13 @@ export const api = {
     request<DesignSystem>(`/projects/${id}/design-system`, { method: 'PUT', body: JSON.stringify(ds) }),
   extractDesignSystem: (id: string, source: string) =>
     request<DesignSystem>(`/projects/${id}/design-system/extract`, { method: 'POST', body: JSON.stringify({ source }) }),
+  makeTweakable: (id: string, artifactId: string) =>
+    request<Artifact>(`/projects/${id}/artifacts/${artifactId}/tweaks`, { method: 'POST' }),
+  applyTweaks: (id: string, artifactId: string, values: Record<string, string>) =>
+    request<Artifact>(`/projects/${id}/artifacts/${artifactId}/tweaks/apply`, {
+      method: 'POST',
+      body: JSON.stringify({ values }),
+    }),
 };
 
 /**

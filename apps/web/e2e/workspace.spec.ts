@@ -155,6 +155,37 @@ test.describe('Open Design workspace', () => {
     await expect(page.getByLabel('Revision')).toHaveValue('rev-0002');
   });
 
+  test('tweak sliders: live CSS-variable patching and apply-as-revision', async ({ page, request }) => {
+    const project = await (await request.post('/api/projects', { data: { name: 'Tweaks UI' } })).json();
+    const generated = await request.post(`/api/projects/${project.id}/generate`, {
+      data: { prompt: 'A perfect tweakable hero' },
+    });
+    expect(generated.ok()).toBeTruthy();
+
+    await page.goto(`/p/${project.id}`);
+    await page.getByRole('button', { name: 'Make tweakable' }).click();
+
+    const bar = page.getByTestId('tweaks-bar');
+    await expect(bar).toBeVisible();
+    await expect(page.getByLabel('Revision')).toHaveValue('rev-0002');
+
+    // Live patch: changing the color updates the canvas without regeneration.
+    const canvas = page.frameLocator('[data-testid="design-canvas"]');
+    const button = canvas.getByRole('button', { name: 'Save changes' });
+    await expect(button).toBeVisible();
+    await bar.getByLabel('Accent color').fill('#ff0000');
+    await expect(button).toHaveCSS('background-color', 'rgb(255, 0, 0)');
+    await expect(page.getByLabel('Revision')).toHaveValue('rev-0002'); // still the same revision
+
+    // Apply persists a new revision with the value baked in.
+    await bar.getByRole('button', { name: 'Apply tweaks' }).click();
+    await expect(page.getByLabel('Revision')).toHaveValue('rev-0003');
+    await expect(canvas.getByRole('button', { name: 'Save changes' })).toHaveCSS(
+      'background-color',
+      'rgb(255, 0, 0)',
+    );
+  });
+
   test('projects are isolated by route', async ({ page, request }) => {
     const a = await (await request.post('/api/projects', { data: { name: 'Project A' } })).json();
     const b = await (await request.post('/api/projects', { data: { name: 'Project B' } })).json();

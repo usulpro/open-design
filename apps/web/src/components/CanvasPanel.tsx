@@ -6,6 +6,8 @@ interface Props {
   busy: boolean;
   /** Comment mode: clicks in the canvas select elements instead of interacting. */
   commentMode?: boolean;
+  /** Live tweak values — patched into the iframe as CSS variables (no regeneration). */
+  cssVars?: Record<string, string>;
 }
 
 /**
@@ -13,17 +15,25 @@ interface Props {
  * `allow-scripts` without `allow-same-origin` keeps artifact JS fully isolated
  * from the host app; the preview-only bridge talks via postMessage.
  */
-export default function CanvasPanel({ html, busy, commentMode = false }: Props) {
+export default function CanvasPanel({ html, busy, commentMode = false, cssVars }: Props) {
   const frameRef = useRef<HTMLIFrameElement>(null);
 
   const sendMode = (enabled: boolean) => {
     frameRef.current?.contentWindow?.postMessage({ type: 'od-comment-mode', enabled }, '*');
   };
+  const sendVars = (vars?: Record<string, string>) => {
+    if (vars && Object.keys(vars).length) {
+      frameRef.current?.contentWindow?.postMessage({ type: 'od-set-vars', vars }, '*');
+    }
+  };
 
-  // Re-announce the mode on every change AND on iframe reloads (srcdoc swaps).
+  // Re-announce mode/vars on every change AND on iframe reloads (srcdoc swaps).
   useEffect(() => {
     sendMode(commentMode);
   }, [commentMode, html]);
+  useEffect(() => {
+    sendVars(cssVars);
+  }, [cssVars, html]);
 
   return (
     <section aria-label="Canvas" className="relative min-w-0 flex-1 bg-white">
@@ -33,7 +43,10 @@ export default function CanvasPanel({ html, busy, commentMode = false }: Props) 
           title="Design preview"
           sandbox="allow-scripts"
           srcDoc={injectBridge(html)}
-          onLoad={() => sendMode(commentMode)}
+          onLoad={() => {
+            sendMode(commentMode);
+            sendVars(cssVars);
+          }}
           className="h-full w-full border-0"
           data-testid="design-canvas"
         />

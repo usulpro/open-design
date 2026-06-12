@@ -4,6 +4,7 @@ import { streamSSE } from 'hono/streaming';
 import type { DesignSystem, GenerateRequest } from '@open-design/shared';
 import type { CoreConfig } from './config.js';
 import { buildSourceZip, exportSlug } from './export.js';
+import { applyTweakValues, mergeTweakValues } from './tweaks.js';
 import type { LlmProvider } from './llm/types.js';
 import type { RunLog } from './metrics.js';
 import type { ArtifactBuilder } from './pipeline/builder.js';
@@ -85,6 +86,31 @@ export function createApp({ config, store, provider, builder, renderer, runLog }
       iterations: [],
       source: files,
       tweaks,
+    });
+    return c.json(next, 201);
+  });
+
+  /** Persist slider values: deterministic CSS-variable rewrite → new revision. */
+  app.post('/api/projects/:id/artifacts/:artifactId/tweaks/apply', async (c) => {
+    const projectId = c.req.param('id');
+    const artifact = await store.getArtifact(projectId, c.req.param('artifactId'));
+    if (!artifact) return c.json({ error: 'Not found' }, 404);
+    if (!artifact.tweaks?.length) return c.json({ error: 'Artifact has no tweaks schema' }, 400);
+    const body = await c.req.json().catch(() => ({}));
+    if (!body.values || typeof body.values !== 'object') return c.json({ error: 'values is required' }, 400);
+    const values = Object.fromEntries(
+      Object.entries(body.values as Record<string, unknown>).filter(([, v]) => typeof v === 'string'),
+    ) as Record<string, string>;
+
+    const files = applyTweakValues(artifact.source, values);
+    const built = await builder.build(files);
+    if (!built.ok) return c.json({ error: `Tweaked source failed to build: ${built.errors.join('; ')}` }, 502);
+    const next = await store.saveArtifact(projectId, {
+      html: built.html,
+      title: artifact.title,
+      iterations: [],
+      source: files,
+      tweaks: mergeTweakValues(artifact.tweaks, values),
     });
     return c.json(next, 201);
   });

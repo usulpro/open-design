@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import type { Artifact, ChatMessage, GenerateEvent, Project } from '@open-design/shared';
+import type { Artifact, ChatMessage, GenerateEvent, Project, TweakParam } from '@open-design/shared';
 import { asElementSelection, type ElementSelection } from '../lib/canvasBridge';
 import CanvasPanel from '../components/CanvasPanel';
 import ChatPanel from '../components/ChatPanel';
 import DesignSystemPanel from '../components/DesignSystemPanel';
 import ExportMenu from '../components/ExportMenu';
+import TweaksBar from '../components/TweaksBar';
 import { api, generate } from '../lib/api';
 
 /** Claude Design's workspace: chat on the left, live canvas on the right. */
@@ -21,7 +22,17 @@ export default function ProjectPage() {
   const [error, setError] = useState<string | null>(null);
   const [commentMode, setCommentMode] = useState(false);
   const [selection, setSelection] = useState<ElementSelection | null>(null);
+  const [tweaks, setTweaks] = useState<TweakParam[] | null>(null);
+  const [tweakValues, setTweakValues] = useState<Record<string, string>>({});
   const abortRef = useRef<AbortController | null>(null);
+
+  /** Switch the canvas to an artifact, syncing the tweaks panel with its schema. */
+  const showArtifact = useCallback((artifact: Pick<Artifact, 'id' | 'html' | 'tweaks'>) => {
+    setCurrentHtml(artifact.html);
+    setCurrentArtifactId(artifact.id);
+    setTweaks(artifact.tweaks ?? null);
+    setTweakValues(Object.fromEntries((artifact.tweaks ?? []).map((t) => [t.name, t.value])));
+  }, []);
 
   // Element selections arrive from the sandboxed canvas via postMessage.
   useEffect(() => {
@@ -42,9 +53,7 @@ export default function ProjectPage() {
         setArtifacts(arts);
         const latest = arts.at(-1);
         if (latest) {
-          const full = await api.getArtifact(projectId, latest.id);
-          setCurrentHtml(full.html);
-          setCurrentArtifactId(full.id);
+          showArtifact(await api.getArtifact(projectId, latest.id));
         }
       })
       .catch((e: Error) => setError(e.message));
@@ -70,8 +79,7 @@ export default function ProjectPage() {
       case 'done':
         setMessages((prev) => [...prev, event.message]);
         setArtifacts((prev) => [...prev, event.artifact]);
-        setCurrentHtml(event.artifact.html);
-        setCurrentArtifactId(event.artifact.id);
+        showArtifact(event.artifact);
         setStatus(null);
         break;
       case 'error':
@@ -109,9 +117,37 @@ export default function ProjectPage() {
 
   async function showRevision(artifactId: string) {
     if (!projectId) return;
-    const artifact = await api.getArtifact(projectId, artifactId);
-    setCurrentHtml(artifact.html);
-    setCurrentArtifactId(artifact.id);
+    showArtifact(await api.getArtifact(projectId, artifactId));
+  }
+
+  async function onMakeTweakable() {
+    if (!projectId || !currentArtifactId || busy) return;
+    setBusy(true);
+    setStatus('Parameterizing the design…');
+    try {
+      const artifact = await api.makeTweakable(projectId, currentArtifactId);
+      setArtifacts((prev) => [...prev, artifact]);
+      showArtifact(artifact);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+      setStatus(null);
+    }
+  }
+
+  async function onApplyTweaks() {
+    if (!projectId || !currentArtifactId || busy) return;
+    setBusy(true);
+    try {
+      const artifact = await api.applyTweaks(projectId, currentArtifactId, tweakValues);
+      setArtifacts((prev) => [...prev, artifact]);
+      showArtifact(artifact);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!projectId) return null;
@@ -129,6 +165,17 @@ export default function ProjectPage() {
           <h1 className="text-base">{project?.name ?? '…'}</h1>
         </div>
         <div className="flex items-center gap-3">
+          {currentArtifactId && !tweaks && (
+            <button
+              type="button"
+              onClick={onMakeTweakable}
+              disabled={busy}
+              className="border px-3 py-1 text-sm disabled:opacity-40"
+              style={{ borderColor: 'var(--od-border)' }}
+            >
+              Make tweakable
+            </button>
+          )}
           {currentHtml && (
             <button
               type="button"
@@ -174,7 +221,18 @@ export default function ProjectPage() {
           selection={selection}
           onClearSelection={() => setSelection(null)}
         />
-        <CanvasPanel html={currentHtml} busy={busy} commentMode={commentMode} />
+        <div className="flex min-w-0 flex-1 flex-col">
+          {tweaks && tweaks.length > 0 && (
+            <TweaksBar
+              tweaks={tweaks}
+              values={tweakValues}
+              busy={busy}
+              onChange={(name, value) => setTweakValues((prev) => ({ ...prev, [name]: value }))}
+              onApply={onApplyTweaks}
+            />
+          )}
+          <CanvasPanel html={currentHtml} busy={busy} commentMode={commentMode} cssVars={tweakValues} />
+        </div>
       </div>
     </div>
   );

@@ -24,6 +24,13 @@ const BRIDGE_SCRIPT = `<script>
       document.documentElement.style.cursor = enabled ? 'crosshair' : '';
       if (!enabled && lastOutlined) { lastOutlined.style.outline = ''; lastOutlined = null; }
     }
+    if (d && d.type === 'od-set-vars' && d.vars && typeof d.vars === 'object') {
+      for (var key in d.vars) {
+        if (/^--[a-zA-Z0-9-]+$/.test(key) && typeof d.vars[key] === 'string') {
+          document.documentElement.style.setProperty(key, d.vars[key]);
+        }
+      }
+    }
   });
   function selectorFor(el) {
     var parts = [];
