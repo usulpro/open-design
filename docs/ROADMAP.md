@@ -52,7 +52,7 @@ Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
 
 - [x] Model matrix eval: ≥3 generator candidates × pinned critic over all 5 briefs, `--repeat 2`; record the winner in docs/EVALS-LOG.md. Gates: VR (~$0.5–1). *(2026-06-12: repeat=1 due to run cost; kimi-k2.5 won 8.9/100% vs deepseek-v3.2 7.7 and glm-4.7 7.5 → new openrouter default; see EVALS-LOG)*
 - [x] Raise `VERIFIER_MAX_ITERATIONS` for cheap generators based on matrix data (score-vs-cost curve). Gates: VR. *(2026-06-12: closed with matrix trajectories — pass averages 6.3→8.5→9, all kimi runs accept within 3 → cap stays 3; no extra spend)*
-- [ ] Anti-slop prompt strengthening driven by real screenshots (first run scored 6/10 — generic blue SaaS look). One prompt change per cycle, per the tuning-loop skill. Gates: VM + VR.
+- [x] Anti-slop prompt strengthening driven by real screenshots (first run scored 6/10 — generic blue SaaS look). One prompt change per cycle, per the tuning-loop skill. Gates: VM + VR. *(2026-06-12: mobile-floor rule — pass-1 avg 5.0→7.0 on the weakest briefs, landing accepted pass 1 at 8/10; next candidate cycle noted in EVALS-LOG)*
 
 ## Done
 

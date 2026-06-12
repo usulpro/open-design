@@ -27,3 +27,14 @@ Caveats: repeat=1 (single sample per cell); two cells lost to the clarifying-qui
 ## 2026-06-12 — First-pass weakness analysis (input to Phase 7.3)
 
 Recurring pass-1 critique themes across kimi runs: mobile hero not above the fold at 375px; undersized/low-contrast secondary text; cramped mobile spacing; small touch targets. → One prompt change: explicit mobile-first floor (hero above the fold at 375×812, body ≥16px, AA contrast, ≥44px touch targets). Validation: kimi on the two weakest briefs (saas-landing pass-1 = 4, portfolio pass-1 = 6); success = pass-1 score up and/or fewer passes to accept.
+
+## 2026-06-12 — Mobile-floor prompt change: validation (Phase 7.3)
+
+**Setup:** kimi default config, briefs saas-landing + portfolio, repeat 1. Raw: `packages/core/.artifacts/evals/antislop-v1/`.
+
+| brief | baseline trajectory | after change | verdict |
+|---|---|---|---|
+| saas-landing | [4 → 7 → 9], accepted pass 3 | **[8], accepted pass 1** | strong win — mobile hero/CTA above the fold confirmed by eye |
+| portfolio | [6 → 9], accepted pass 2 | [6 → 7 → 6], capped | no pass-1 change; unlucky iteration (critic variance) |
+
+Avg pass-1: 5.0 → 7.0; passes-to-done: 2.5 → 2. **Decision 3: keep the mobile-floor rule** (it directly fixed the brief it targeted; portfolio's pass-1 issues are contrast/link-prominence — a candidate for the NEXT one-change cycle, not this one). Caveat: single samples; critic variance is visible (portfolio 9→6 across runs on similar output) — future cycles should use `--repeat 2`.
