@@ -42,7 +42,7 @@ Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
 ## Phase 5 — Conversational polish
 
 - [x] Clarifying-question quiz before the first generation (provider returns questions OR design; UI renders the quiz; answers prepend the brief). Gates: T, E. *(2026-06-12: clarify() on all providers (READY/JSON-array protocol); quiz SSE event ends the stream; first-generation-only, never for targeted edits)*
-- [ ] Streaming generation text into the chat (provider onChunk → SSE `html` partial events → progress in UI). Gates: T, E.
+- [x] Streaming generation text into the chat (provider onChunk → SSE `html` partial events → progress in UI). Gates: T, E. *(2026-06-12: onChunk char-count polled every 400ms → "Writing code… Nk chars" status events; UI status line already renders them)*
 
 ## Phase 6 — Handoff bundle (Claude Design → Claude Code)
 

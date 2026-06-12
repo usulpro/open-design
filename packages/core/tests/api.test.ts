@@ -89,6 +89,7 @@ describe('HTTP API', () => {
 
     const body = await res.text();
     expect(body).toContain('event: status');
+    expect(body).toContain('Writing code…');
     expect(body).toContain('event: critique');
     expect(body).toContain('event: done');
 

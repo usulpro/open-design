@@ -103,10 +103,29 @@ export async function* runPipeline(
     metrics.tokens.input += result.usage?.inputTokens ?? 0;
     metrics.tokens.output += result.usage?.outputTokens ?? 0;
   };
-  const generate = async (ctx: GenerationContext): Promise<GenerationResult> => {
-    const result = await provider.generateHtml(ctx);
+  /**
+   * Generation with live progress: real models take 30–90s per pass, so we
+   * poll the streamed character count and surface it as status events
+   * (yielding from inside the onChunk callback isn't possible in a generator).
+   */
+  const generate = async function* (ctx: GenerationContext): AsyncGenerator<GenerateEvent, GenerationResult> {
+    let chars = 0;
+    let settled = false;
+    const promise = provider
+      .generateHtml(ctx, (text) => {
+        chars += text.length;
+      })
+      .finally(() => {
+        settled = true;
+      });
+    while (!settled) {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (!settled) yield { type: 'status', message: `Writing code… ${(chars / 1000).toFixed(1)}k chars` };
+    }
+    const result = await promise;
     metrics.generationCalls++;
     countUsage(result);
+    if (chars > 0) yield { type: 'status', message: `Writing code… done (${(chars / 1000).toFixed(1)}k chars)` };
     return result;
   };
 
@@ -128,12 +147,12 @@ export async function* runPipeline(
   const generateAndBuild = async function* (
     ctx: GenerationContext,
   ): AsyncGenerator<GenerateEvent, { files: SourceFiles; html: string; title: string }> {
-    let { files, title } = await generate(ctx);
+    let { files, title } = yield* generate(ctx);
     let built = await builder.build(files);
     for (let round = 0; !built.ok && round < config.innerLoopMax; round++) {
       metrics.buildFixRounds++;
       yield { type: 'status', message: `Fixing ${built.errors.length} build error(s)…` };
-      ({ files, title } = await generate({ ...ctx, previousSource: files, buildErrors: built.errors }));
+      ({ files, title } = yield* generate({ ...ctx, previousSource: files, buildErrors: built.errors }));
       built = await builder.build(files);
     }
     if (!built.ok) {

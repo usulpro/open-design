@@ -43,6 +43,10 @@ describe('runPipeline (mock provider + fake builder/renderer)', () => {
     expect(critiques[0]).toMatchObject({ critique: { accept: false } });
     expect(critiques[1]).toMatchObject({ critique: { accept: true, score: 9 } });
 
+    // Live generation progress reached the stream (mock emits one chunk).
+    const statuses = events.filter((e) => e.type === 'status').map((e) => (e.type === 'status' ? e.message : ''));
+    expect(statuses.some((s) => /Writing code… done/.test(s))).toBe(true);
+
     const done = events.at(-1);
     expect(done?.type).toBe('done');
     if (done?.type !== 'done') return;
