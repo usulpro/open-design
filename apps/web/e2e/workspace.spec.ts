@@ -205,6 +205,28 @@ test.describe('Open Design workspace', () => {
     await expect(page.getByLabel('Revision')).toHaveValue('rev-0001');
   });
 
+  test('compare shows two revisions side by side', async ({ page, request }) => {
+    const project = await (await request.post('/api/projects', { data: { name: 'Compare' } })).json();
+    for (const prompt of ['A perfect first version', 'A perfect second version']) {
+      const res = await request.post(`/api/projects/${project.id}/generate`, { data: { prompt } });
+      expect(res.ok()).toBeTruthy();
+    }
+
+    await page.goto(`/p/${project.id}`);
+    await page.getByRole('button', { name: 'Compare' }).click();
+
+    const left = page.frameLocator('[data-testid="compare-left"]');
+    const right = page.frameLocator('[data-testid="compare-right"]');
+    await expect(left.getByText('Open Design mock artifact')).toBeVisible();
+    await expect(right.getByText('Open Design mock artifact')).toBeVisible();
+    await expect(page.getByLabel('Compare left')).toHaveValue('rev-0001');
+    await expect(page.getByLabel('Compare right')).toHaveValue('rev-0002');
+
+    // Toggling back restores the single canvas.
+    await page.getByRole('button', { name: 'Compare' }).click();
+    await expect(page.getByTestId('design-canvas')).toBeVisible();
+  });
+
   test('projects are isolated by route', async ({ page, request }) => {
     const a = await (await request.post('/api/projects', { data: { name: 'Project A' } })).json();
     const b = await (await request.post('/api/projects', { data: { name: 'Project B' } })).json();

@@ -56,7 +56,7 @@ Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
 
 ## Phase 8 — Canvas UX, deeper Claude Design parity (v2, user-approved 2026-06-13)
 
-- [ ] Revision compare: side-by-side view of two revisions (two sandboxed iframes + revision pickers, toggleable from the header). Acceptance: e2e — generate twice, open compare, both revisions visible simultaneously. Gates: T, E, VV.
+- [x] Revision compare: side-by-side view of two revisions (two sandboxed iframes + revision pickers, toggleable from the header). Acceptance: e2e — generate twice, open compare, both revisions visible simultaneously. Gates: T, E, VV. *(2026-06-13)*
 - [ ] Direct text editing on the canvas (Claude Design "Edit" parity, deterministic-first): bridge edit mode makes text nodes contentEditable, reports {selector, oldText, newText}; core patches the source by exact string replacement (no LLM) and rebuilds a revision; falls back to a targeted LLM edit when the string isn't found verbatim. Acceptance: e2e — edit a heading inline, new revision shows the new text. Gates: T, E.
 - [ ] Multi-screen prototypes within the single-file contract: generation prompt teaches a state-based "screens" pattern (React state navigation, no router dep); preview navigates between screens. Acceptance: a 2-screen brief (mock + prompt contract test) yields in-canvas navigation. Gates: T, VM, E.
 

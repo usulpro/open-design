@@ -4,6 +4,7 @@ import type { Artifact, ChatMessage, GenerateEvent, Project, TweakParam } from '
 import { asElementSelection, type ElementSelection } from '../lib/canvasBridge';
 import CanvasPanel from '../components/CanvasPanel';
 import ChatPanel from '../components/ChatPanel';
+import CompareView from '../components/CompareView';
 import DesignSystemPanel from '../components/DesignSystemPanel';
 import ExportMenu from '../components/ExportMenu';
 import TweaksBar from '../components/TweaksBar';
@@ -25,6 +26,7 @@ export default function ProjectPage() {
   const [tweaks, setTweaks] = useState<TweakParam[] | null>(null);
   const [tweakValues, setTweakValues] = useState<Record<string, string>>({});
   const [quiz, setQuiz] = useState<{ prompt: string; questions: string[] } | null>(null);
+  const [compareMode, setCompareMode] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const lastPromptRef = useRef('');
 
@@ -200,6 +202,21 @@ export default function ProjectPage() {
           <h1 className="text-base">{project?.name ?? '…'}</h1>
         </div>
         <div className="flex items-center gap-3">
+          {artifacts.length >= 2 && (
+            <button
+              type="button"
+              onClick={() => setCompareMode((m) => !m)}
+              aria-pressed={compareMode}
+              className="border px-3 py-1 text-sm"
+              style={{
+                borderColor: 'var(--od-border)',
+                background: compareMode ? 'var(--od-accent)' : 'transparent',
+                color: compareMode ? '#000' : 'inherit',
+              }}
+            >
+              Compare
+            </button>
+          )}
           {currentArtifactId && !tweaks && (
             <button
               type="button"
@@ -258,18 +275,22 @@ export default function ProjectPage() {
           quiz={quiz?.questions ?? null}
           onAnswerQuiz={onAnswerQuiz}
         />
-        <div className="flex min-w-0 flex-1 flex-col">
-          {tweaks && tweaks.length > 0 && (
-            <TweaksBar
-              tweaks={tweaks}
-              values={tweakValues}
-              busy={busy}
-              onChange={(name, value) => setTweakValues((prev) => ({ ...prev, [name]: value }))}
-              onApply={onApplyTweaks}
-            />
-          )}
-          <CanvasPanel html={currentHtml} busy={busy} commentMode={commentMode} cssVars={tweakValues} />
-        </div>
+        {compareMode ? (
+          <CompareView projectId={projectId} artifacts={artifacts} />
+        ) : (
+          <div className="flex min-w-0 flex-1 flex-col">
+            {tweaks && tweaks.length > 0 && (
+              <TweaksBar
+                tweaks={tweaks}
+                values={tweakValues}
+                busy={busy}
+                onChange={(name, value) => setTweakValues((prev) => ({ ...prev, [name]: value }))}
+                onApply={onApplyTweaks}
+              />
+            )}
+            <CanvasPanel html={currentHtml} busy={busy} commentMode={commentMode} cssVars={tweakValues} />
+          </div>
+        )}
       </div>
     </div>
   );
