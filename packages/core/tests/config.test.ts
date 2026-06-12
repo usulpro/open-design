@@ -16,7 +16,7 @@ describe('loadConfig provider/model selection (ADR-010)', () => {
   it('selects openrouter from its key with per-role defaults', () => {
     const config = loadConfig({ OPENROUTER_API_KEY: 'sk-or' });
     expect(config.llmProvider).toBe('openrouter');
-    expect(config.generatorModel).toBe('deepseek/deepseek-chat');
+    expect(config.generatorModel).toBe('moonshotai/kimi-k2.5');
     expect(config.criticModel).toBe('google/gemini-2.5-flash');
   });
 

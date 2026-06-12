@@ -51,6 +51,7 @@ Nothing after the last fence. Rules:
 - Fonts via Google Fonts: @import in src/index.css, with sensible system fallbacks.
 - No external JS dependencies beyond react/react-dom — no fetch calls, no CDN scripts; embed realistic data as typed constants.
 - Responsive: flawless at 1440px and 375px wide. Visible keyboard focus states. Respect prefers-reduced-motion.
+- Design the 375px layout deliberately, never as a squeezed afterthought (this is the #1 reviewer rejection): the hero's value proposition fully above the fold at 375×812; body text ≥16px and secondary text ≥14px with WCAG AA contrast; interactive targets ≥44px tall; generous vertical rhythm between stacked sections.
 
 ## Design quality (non-negotiable)
 

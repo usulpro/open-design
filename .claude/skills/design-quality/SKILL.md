@@ -11,6 +11,7 @@ Open Design's whole value is that generated designs do NOT look like default AI 
 
 - A small **React 19 + TypeScript app** (ADR-001 v2): path-annotated fenced files (` ```tsx src/App.tsx `), required default-exported `App`, components with typed props, `useState`/`useEffect` for interactive regions; core compiles it (Vite + Tailwind v4 + singlefile) into one self-contained HTML. Tailwind utilities + `src/index.css` for the rest; Google Fonts via CSS `@import`; no JS deps beyond react/react-dom, no fetch/CDN scripts — data as typed constants. Never write `src/main.tsx`/`index.html` (template owns them).
 - Responsive at 1440px and 375px; visible `:focus-visible` states; respects `prefers-reduced-motion`.
+- Mobile floor (data-driven, see docs/EVALS-LOG.md — the #1 reviewer rejection): hero value proposition above the fold at 375×812; body ≥16px, secondary ≥14px with AA contrast; touch targets ≥44px.
 - Real copy, active voice, precise action labels ("Save changes", never "Submit"). No lorem ipsum, no emoji decoration.
 - No slides, decks, PPTX or presentation formats — out of scope by decision (ADR-009). Exports are standalone HTML and PDF only.
 

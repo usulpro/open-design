@@ -35,7 +35,9 @@ const DEFAULT_MODELS: Record<ProviderName, { generator: string; critic: string }
   anthropic: { generator: 'claude-opus-4-8', critic: 'claude-opus-4-8' },
   // OpenRouter slugs — override via GENERATOR_MODEL / CRITIC_MODEL; the critic
   // MUST be a vision-capable model (it judges screenshots).
-  openrouter: { generator: 'deepseek/deepseek-chat', critic: 'google/gemini-2.5-flash' },
+  // kimi-k2.5 won the 2026-06-12 model matrix (docs/EVALS-LOG.md): avg 8.9/10,
+  // 100% accept rate vs 7.7 (deepseek-v3.2) and 7.5 (glm-4.7).
+  openrouter: { generator: 'moonshotai/kimi-k2.5', critic: 'google/gemini-2.5-flash' },
   mock: { generator: 'mock', critic: 'mock' },
 };
 
