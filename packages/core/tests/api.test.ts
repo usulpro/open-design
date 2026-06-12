@@ -270,6 +270,51 @@ body { font-family: 'Source Serif 4', Georgia, serif; background: #faf9f5; }`;
     });
   });
 
+  it('exports a handoff bundle with source, manifest, screenshots and HANDOFF.md', async () => {
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const project = (await json(
+      await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'Handoff' }) }),
+    )) as Project;
+    await app.request(`/api/projects/${project.id}/design-system`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'HandBrand',
+        colors: { accent: '#445566' },
+        typography: { heading: 'Jost', body: 'Georgia' },
+        rules: '',
+      }),
+    });
+    const generated = await app.request(`/api/projects/${project.id}/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt: 'A perfect handoff page' }),
+    });
+    await generated.text();
+
+    const res = await app.request(`/api/projects/${project.id}/artifacts/rev-0001/export/handoff`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toMatch(/-handoff\.zip"/);
+
+    const entries = unzipSync(new Uint8Array(await res.arrayBuffer()));
+    const names = Object.keys(entries);
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'HANDOFF.md',
+        'README.md',
+        'index.html',
+        'src/App.tsx',
+        'design-system.json',
+        'screenshots/desktop.png',
+        'screenshots/mobile.png',
+      ]),
+    );
+    const handoff = strFromU8(entries['HANDOFF.md']);
+    expect(handoff).toContain('HandBrand');
+    expect(handoff).toContain('visual contract');
+    expect(JSON.parse(strFromU8(entries['design-system.json']))).toMatchObject({ colors: { accent: '#445566' } });
+  });
+
   it('round-trips the design system', async () => {
     const project = (await json(
       await app.request('/api/projects', { method: 'POST', body: JSON.stringify({ name: 'DS' }) }),

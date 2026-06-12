@@ -10,6 +10,7 @@ describe('ExportMenu', () => {
     expect(screen.getByRole('link', { name: 'Standalone HTML' })).toHaveAttribute('href', `${base}/html`);
     expect(screen.getByRole('link', { name: 'PDF' })).toHaveAttribute('href', `${base}/pdf`);
     expect(screen.getByRole('link', { name: 'React source (zip)' })).toHaveAttribute('href', `${base}/source`);
+    expect(screen.getByRole('link', { name: 'Handoff bundle (Claude Code)' })).toHaveAttribute('href', `${base}/handoff`);
     // Downloads, not navigation.
     expect(screen.getByRole('link', { name: 'PDF' })).toHaveAttribute('download');
   });

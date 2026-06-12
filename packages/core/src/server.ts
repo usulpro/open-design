@@ -3,7 +3,7 @@ import { cors } from 'hono/cors';
 import { streamSSE } from 'hono/streaming';
 import type { DesignSystem, GenerateRequest } from '@open-design/shared';
 import type { CoreConfig } from './config.js';
-import { buildSourceZip, exportSlug } from './export.js';
+import { buildHandoffZip, buildSourceZip, exportSlug } from './export.js';
 import { applyTweakValues, mergeTweakValues } from './tweaks.js';
 import type { LlmProvider } from './llm/types.js';
 import type { RunLog } from './metrics.js';
@@ -131,6 +131,21 @@ export function createApp({ config, store, provider, builder, renderer, runLog }
     return c.body(new Uint8Array(pdf), 200, {
       'Content-Type': 'application/pdf',
       'Content-Disposition': `attachment; filename="${exportSlug(artifact)}.pdf"`,
+    });
+  });
+
+  app.get('/api/projects/:id/artifacts/:artifactId/export/handoff', async (c) => {
+    const projectId = c.req.param('id');
+    const artifactId = c.req.param('artifactId');
+    const artifact = await store.getArtifact(projectId, artifactId);
+    if (!artifact) return c.json({ error: 'Not found' }, 404);
+    const zip = buildHandoffZip(artifact, await store.getDesignSystem(projectId), {
+      desktop: await store.readScreenshot(projectId, `${artifactId}-desktop.png`),
+      mobile: await store.readScreenshot(projectId, `${artifactId}-mobile.png`),
+    });
+    return c.body(new Uint8Array(zip), 200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="${exportSlug(artifact)}-handoff.zip"`,
     });
   });
 

@@ -7,6 +7,7 @@ const FORMATS = [
   { path: 'html', label: 'Standalone HTML' },
   { path: 'pdf', label: 'PDF' },
   { path: 'source', label: 'React source (zip)' },
+  { path: 'handoff', label: 'Handoff bundle (Claude Code)' },
 ] as const;
 
 /** Export the current revision — ADR-009 surface: HTML, PDF, source zip. */

@@ -46,7 +46,7 @@ Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
 
 ## Phase 6 — Handoff bundle (Claude Design → Claude Code)
 
-- [ ] `GET …/export/handoff` — zip: React source + design-system manifest + screenshots + HANDOFF.md ("how to continue this in Claude Code"). Acceptance: unpacked bundle gives a coding agent everything to rebuild the design as a real app. Gates: T.
+- [x] `GET …/export/handoff` — zip: React source + design-system manifest + screenshots + HANDOFF.md ("how to continue this in Claude Code"). Acceptance: unpacked bundle gives a coding agent everything to rebuild the design as a real app. Gates: T. *(2026-06-12: includes review verdict + tweak-variable API note; added to the Export menu)*
 
 ## Phase 7 — Quality tuning (continuous, budget-gated)
 

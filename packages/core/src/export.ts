@@ -1,5 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
-import type { Artifact } from '@open-design/shared';
+import type { Artifact, DesignSystem } from '@open-design/shared';
 import { ARTIFACT_TEMPLATE, normalizeIndexCss } from './pipeline/builder.js';
 
 /**
@@ -16,6 +16,59 @@ export function buildSourceZip(artifact: Artifact): Buffer {
   };
   const entries = Object.fromEntries(Object.entries(files).map(([path, content]) => [path, strToU8(content)]));
   return Buffer.from(zipSync(entries, { level: 6 }));
+}
+
+/**
+ * Handoff bundle (Phase 6 — Claude Design's "Handoff to Claude Code"): the
+ * complete runnable source plus design intent (manifest, screenshots, review
+ * trail) and HANDOFF.md instructions for a coding agent to continue the work.
+ */
+export function buildHandoffZip(
+  artifact: Artifact,
+  designSystem: DesignSystem | null,
+  screenshots: { desktop?: Buffer | null; mobile?: Buffer | null },
+): Buffer {
+  const text: Record<string, string> = {
+    ...ARTIFACT_TEMPLATE,
+    ...artifact.source,
+    'src/index.css': normalizeIndexCss(artifact.source['src/index.css']),
+    'README.md': sourceReadme(artifact),
+    'HANDOFF.md': handoffReadme(artifact, designSystem),
+  };
+  if (designSystem) text['design-system.json'] = JSON.stringify(designSystem, null, 2) + '\n';
+
+  const entries: Record<string, Uint8Array> = Object.fromEntries(
+    Object.entries(text).map(([path, content]) => [path, strToU8(content)]),
+  );
+  if (screenshots.desktop) entries['screenshots/desktop.png'] = new Uint8Array(screenshots.desktop);
+  if (screenshots.mobile) entries['screenshots/mobile.png'] = new Uint8Array(screenshots.mobile);
+  return Buffer.from(zipSync(entries, { level: 6 }));
+}
+
+function handoffReadme(artifact: Artifact, designSystem: DesignSystem | null): string {
+  const lastCritique = artifact.iterations.at(-1)?.critique;
+  return `# Handoff: ${artifact.title}
+
+This bundle was produced by Open Design (revision ${artifact.id}, ${artifact.createdAt}) and is meant
+to be handed to a coding agent (e.g. Claude Code) to turn the design into a production feature.
+
+## What's inside
+
+- \`src/\` + \`index.html\` — a complete, runnable React 19 + TypeScript + Tailwind CSS v4 (Vite) project. Setup steps: see README.md.
+- \`screenshots/\` — how the approved design renders at 1440px and 375px. Treat these as the visual contract.
+- \`design-system.json\` — ${designSystem ? `the project's design tokens ("${designSystem.name}"). Lift exact values from here; do not approximate.` : 'absent (no design system was set for this project).'}
+${artifact.tweaks?.length ? `- The design is parameterized via CSS custom properties (see :root in src/index.css): ${artifact.tweaks.map((t) => t.name).join(', ')}. Keep them as the styling API.` : ''}
+
+## Design intent
+
+${lastCritique ? `The design reviewer's final assessment (score ${lastCritique.score}/10): ${lastCritique.summary}` : 'No review trail for this revision.'}
+
+## Ground rules for continuing
+
+1. Preserve the visual identity: colors, typography and spacing come from the design system / CSS variables — change behavior, not look.
+2. The screenshots are the source of truth for layout at both breakpoints; verify against them after changes.
+3. Replace embedded constant data with real data sources; keep components' props as the integration seam.
+`;
 }
 
 export function exportSlug(artifact: Artifact): string {
