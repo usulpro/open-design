@@ -54,6 +54,24 @@ Gates legend: **T** = `pnpm typecheck && pnpm test` (always required) ·
 - [x] Raise `VERIFIER_MAX_ITERATIONS` for cheap generators based on matrix data (score-vs-cost curve). Gates: VR. *(2026-06-12: closed with matrix trajectories — pass averages 6.3→8.5→9, all kimi runs accept within 3 → cap stays 3; no extra spend)*
 - [x] Anti-slop prompt strengthening driven by real screenshots (first run scored 6/10 — generic blue SaaS look). One prompt change per cycle, per the tuning-loop skill. Gates: VM + VR. *(2026-06-12: mobile-floor rule — pass-1 avg 5.0→7.0 on the weakest briefs, landing accepted pass 1 at 8/10; next candidate cycle noted in EVALS-LOG)*
 
+## Phase 8 — Canvas UX, deeper Claude Design parity (v2, user-approved 2026-06-13)
+
+- [ ] Revision compare: side-by-side view of two revisions (two sandboxed iframes + revision pickers, toggleable from the header). Acceptance: e2e — generate twice, open compare, both revisions visible simultaneously. Gates: T, E, VV.
+- [ ] Direct text editing on the canvas (Claude Design "Edit" parity, deterministic-first): bridge edit mode makes text nodes contentEditable, reports {selector, oldText, newText}; core patches the source by exact string replacement (no LLM) and rebuilds a revision; falls back to a targeted LLM edit when the string isn't found verbatim. Acceptance: e2e — edit a heading inline, new revision shows the new text. Gates: T, E.
+- [ ] Multi-screen prototypes within the single-file contract: generation prompt teaches a state-based "screens" pattern (React state navigation, no router dep); preview navigates between screens. Acceptance: a 2-screen brief (mock + prompt contract test) yields in-canvas navigation. Gates: T, VM, E.
+
+## Phase 9 — Tuning, cycle 2 (budget ~$0.5–1)
+
+- [ ] Critic variance measurement: critique the SAME saved artifact 5× (new eval mode `--recritique`), record mean/stddev in EVALS-LOG; if stddev > 1, add rubric anchors (what a 6 vs 8 vs 9 looks like) to the critique prompt. Gates: VR (~$0.05).
+- [ ] Contrast/link-prominence prompt rule (the EVALS-LOG candidate from cycle 1) validated on portfolio + event briefs with `--repeat 2`. Success: portfolio pass-1 ≥ 7. Gates: VM, VR (~$0.4).
+- [ ] Latency/cost: hybrid generator experiment — kimi-k2.5 for the first pass, deepseek-v3.2 for fix passes (`FIX_MODEL` env); compare quality/duration/cost vs pure kimi on 3 briefs. Gates: T, VM, VR (~$0.3).
+
+## Phase 10 — Storage & scale
+
+- [ ] Extract a `Storage` interface from ProjectStore and add a SQLite backend (better-sqlite3) selected by `STORAGE=sqlite` (fs stays default); the existing storage test suite runs against BOTH backends. Gates: T.
+- [ ] Revision retention: keep the last `MAX_REVISIONS` per project (default unlimited; env-set), pruning artifacts+screenshots on save. Gates: T.
+- [ ] Project export/import: `GET /api/projects/:id/export` (full zip: meta, messages, design system, artifacts, screenshots) and `POST /api/projects/import` → new project id. Acceptance: export→import round-trip preserves the workspace (e2e). Gates: T, E.
+
 ## Done
 
 - [x] MVP scaffold: SPA + core + pipeline + two test loops (2026-06-11)
