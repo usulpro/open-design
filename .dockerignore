@@ -1,0 +1,24 @@
+# Build context hygiene: faster builds, no secrets/runtime state in the image.
+# node_modules and dist are rebuilt inside the builder stage, never copied from context.
+.git
+.gitignore
+node_modules
+**/node_modules
+dist
+**/dist
+**/.artifact-builds
+data
+.artifacts
+.env
+.env.*
+!.env.deploy.example
+.claude
+.mcp.json
+*.log
+test-results
+**/test-results
+playwright-report
+**/playwright-report
+Dockerfile
+.dockerignore
+docker-compose.yml

@@ -54,6 +54,30 @@ Test loop details for humans and coding agents: [docs/TESTING.md](docs/TESTING.m
 
 ## Deploying to a VPS
 
+### Docker (recommended)
+
+One image, one process: it serves the SPA + `/api`, and compiles artifacts (Vite) and
+renders screenshots (Chromium) in-process. The base is the official Playwright image, so
+Chromium and its system libraries are already inside — no host setup beyond Docker.
+
+```bash
+git clone <repo> open-design && cd open-design
+cp .env.deploy.example .env        # add your OPENROUTER_API_KEY (or switch to anthropic)
+docker compose up -d --build       # → http://<host>:8787 (SPA + /api, same origin)
+
+docker compose logs -f             # wait for "[open-design core] listening ... serving SPA"
+```
+
+- **Data** lives in the named volume `open-design-data` (mounted at `/app/data`). Back it up
+  and you've backed up every project, artifact, and screenshot. It survives `up`/`restart`.
+- **Update:** `git pull && docker compose up -d --build`.
+- **TLS / domain:** the container only exposes `:8787` — put nginx, Caddy, or Cloudflare in
+  front for HTTPS. The SPA talks to `/api` on the same origin, so no extra proxy config is
+  needed beyond forwarding to `:8787`.
+- **Config** is all env (`.env`): provider/keys, per-role models, QA-loop tuning, `PORT`.
+
+### Manual (systemd)
+
 ```bash
 # on the server (Node 22+, pnpm)
 git clone <repo> open-design && cd open-design
